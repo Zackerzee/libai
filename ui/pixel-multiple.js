@@ -37,14 +37,14 @@ function sampleAxis(n, count) {
  *   · 任一采样行上跳变超过 edgeTol（抓住小精灵这类只占几行的窄特征）
  *   · 超过 softRatio 比例的采样行上跳变超过 softTol（抓住低对比但贯穿整幅的边界）
  */
-function findBoundaries(data, width, height, edgeTol, softTol, softRatio, samples) {
+function findBoundaries(data, width, height, edgeTol, softTol, softRatio, samples, axis = "both") {
   const rowSamples = sampleAxis(height, samples);
   const colSamples = sampleAxis(width, samples);
   const minHits = Math.max(2, Math.ceil(rowSamples.length * softRatio));
   const minHitsY = Math.max(2, Math.ceil(colSamples.length * softRatio));
 
   const xs = [];
-  for (let x = 1; x < width; x += 1) {
+  for (let x = 1; axis !== "y" && x < width; x += 1) {
     let peak = 0;
     let hits = 0;
     for (let s = 0; s < rowSamples.length; s += 1) {
@@ -58,7 +58,7 @@ function findBoundaries(data, width, height, edgeTol, softTol, softRatio, sample
   }
 
   const ys = [];
-  for (let y = 1; y < height; y += 1) {
+  for (let y = 1; axis !== "x" && y < height; y += 1) {
     let peak = 0;
     let hits = 0;
     for (let s = 0; s < colSamples.length; s += 1) {
@@ -116,6 +116,45 @@ export function detectPixelMultiple(imageData, options = {}) {
   if (limit < 2) return 1;
 
   const { xs, ys } = findBoundaries(data, width, height, edgeTol, softTol, softRatio, samples);
+  return detectBoundaryMultiple(xs, ys, width, height, limit, score);
+}
+
+/** Detect a shared square lattice, including a cropped/shifted origin.
+ * Offset evidence is explicit: callers must align sampling before using it.
+ * Dense irregular edges fail the confidence threshold and return null.
+ */
+export function detectPixelGrid(imageData, options = {}) {
+  const { width, height, data } = imageData || {};
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 4 || height < 4
+      || !data || data.length !== width * height * 4) return null;
+  const { xs, ys } = findBoundaries(data, width, height, options.edgeTol ?? 32,
+    options.softTol ?? 18, options.softRatio ?? 0.35, options.samples ?? 64);
+  return detectBoundaryGrid(xs, ys, width, height, options);
+}
+
+export function detectBoundaryGrid(xs, ys, width, height, options = {}) {
+  if (xs.length < 4 || ys.length < 4) return null;
+  const limit = Math.min(options.maxK ?? 64, Math.floor(Math.min(width, height) / 4));
+  const phase = (positions, step) => {
+    const counts = new Uint32Array(step);
+    for (const position of positions) counts[position % step]++;
+    let offset = 0;
+    for (let i = 1; i < step; i++) if (counts[i] > counts[offset]) offset = i;
+    return { offset, confidence: counts[offset] / positions.length };
+  };
+  for (let step = limit; step >= 2; step--) {
+    const x = phase(xs, step), y = phase(ys, step);
+    const confidence = Math.min(x.confidence, y.confidence);
+    if (confidence < (options.score ?? 0.95)) continue;
+    return { stepX: step, stepY: step, offsetX: x.offset, offsetY: y.offset,
+      width: Math.ceil((width - x.offset) / step) + (x.offset > 0 ? 1 : 0),
+      height: Math.ceil((height - y.offset) / step) + (y.offset > 0 ? 1 : 0),
+      confidence, partialCells: Boolean(x.offset || y.offset || width % step || height % step) };
+  }
+  return null;
+}
+
+function detectBoundaryMultiple(xs, ys, width, height, limit, score) {
   const positions = xs.concat(ys);
   // 没有任何边界 → 纯色 / 极平滑渐变，不存在倍数信息
   if (!positions.length) return 1;
@@ -123,6 +162,7 @@ export function detectPixelMultiple(imageData, options = {}) {
   // 从大到小找第一个「全部边界都落在整数倍上」的 k
   for (let k = limit; k >= 2; k -= 1) {
     // k 较小时容差必须为 0，否则 k=2、3 会无条件命中（任意位置距最近倍数都 ≤ 1）
+    if (width % k || height % k) continue;
     const tol = k >= 6 ? 1 : 0;
     if (latticeScore(positions, k, tol) >= score) return k;
   }
@@ -183,4 +223,49 @@ export function logicalSize(sourceWidth, sourceHeight, multiple, options = {}) {
   }
   const clamp = (value) => Math.min(max, Math.max(min, value));
   return { width: clamp(width), height: clamp(height) };
+}
+
+
+/** Sample native rows and columns without rescaling away pixel boundaries. */
+export async function detectImagePixelMultiple(url, { createImage = () => new Image(), createCanvas = () => document.createElement("canvas"), signal } = {}) {
+  signal?.throwIfAborted();
+  const image = createImage();
+  await new Promise((resolve, reject) => {
+    const cleanup = () => { image.onload = image.onerror = null; signal?.removeEventListener('abort', abort); };
+    const abort = () => { cleanup(); image.src = ''; reject(signal.reason || new DOMException('Aborted', 'AbortError')); };
+    image.onload = () => { cleanup(); resolve(); };
+    image.onerror = () => { cleanup(); reject(new Error('图片加载失败')); };
+    signal?.addEventListener('abort', abort, { once: true });
+    image.src = url;
+  });
+  signal?.throwIfAborted();
+  const { naturalWidth: width, naturalHeight: height } = image;
+  if (Math.min(width, height) < 4) return 1;
+  const limit = Math.min(64, Math.floor(Math.min(width, height) / 2));
+  if (Math.max(width, height) > 16384) return 1;
+
+  const canvas = createCanvas();
+  const sample = (horizontal) => {
+    const positions = sampleAxis(horizontal ? height : width, 64);
+    canvas.width = horizontal ? width : positions.length;
+    canvas.height = horizontal ? positions.length : height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    positions.forEach((position, index) => {
+      if (horizontal) ctx.drawImage(image, 0, position, width, 1, 0, index, width, 1);
+      else ctx.drawImage(image, position, 0, 1, height, index, 0, 1, height);
+    });
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const { xs, ys } = findBoundaries(data, canvas.width, canvas.height, 32, 18, 0.35, 64, horizontal ? "x" : "y");
+    return horizontal ? xs : ys;
+  };
+  try {
+    const xs = sample(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    signal?.throwIfAborted();
+    const ys = sample(false);
+    signal?.throwIfAborted();
+    return detectBoundaryMultiple(xs, ys, width, height, limit, 0.95);
+  } finally {
+    canvas.width = canvas.height = 1;
+  }
 }

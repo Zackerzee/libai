@@ -29,6 +29,7 @@ const BOARD_SIZES = [
 
 const DEFAULT_GRANULARITY = 50;
 const LIVE_PREVIEW_DELAY = 320;
+let chartUrlsDirty = false;
 const EXPORT_MIN_LONG_SIDE = 8192;
 const DEFAULT_INVITE_CODE = "LBPD2026";
 const BEAD_SIZE_CM = 0.26;
@@ -43,16 +44,6 @@ const DIRECT_PATTERN_MIN_COLOR_COUNT = 3;
 // 空白画板尺寸：填多少就是多少，不做静默改写（1 × 1 也允许）。
 const BLANK_BOARD_MIN = 1;
 const BLANK_BOARD_MAX = 1000;
-const TFJS_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
-// nsfwjs 4.x 浏览器版**不自带模型**：必须按「模型元数据 → 权重分片 → 主包」的顺序
-// 依次挂上三个 script，最后才能调用 nsfwjs.load()（默认 MobileNetV2）。
-// 三处路径任一写错，loadLocalSafetyModel() 都会静默返回 null，图片审查被整体跳过。
-const NSFWJS_CDN = "https://cdn.jsdelivr.net/npm/nsfwjs@4.2.1/dist";
-const NSFWJS_MODEL_URL = `${NSFWJS_CDN}/models/mobilenet_v2/model.min.js`;
-const NSFWJS_WEIGHTS_URL = `${NSFWJS_CDN}/models/mobilenet_v2/group1-shard1of1.min.js`;
-const NSFWJS_SCRIPT_URL = `${NSFWJS_CDN}/browser/nsfwjs.min.js`;
-// 权重分片单个 3.4 MB，原先的 8 秒在弱网下必然超时（超时会静默放行，等于审查失效）。
-// 这里给到 20 秒；再长就没有意义了 —— 用户在上传后会一直停在「本地审查中」。
 const SAFETY_SCRIPT_LOAD_TIMEOUT = 20000;
 const SAFETY_MODEL_LOAD_TIMEOUT = 15000;
 const NSFW_THRESHOLDS = {
@@ -874,6 +865,7 @@ function rgbToHex(rgbValue) {
 }
 
 let workspaceLoadPromise = null;
+let workspaceModulesPromise = null;
 let workspaceLoaded = false;
 let workspaceMounted = false;
 let workspaceController = null;
@@ -898,23 +890,27 @@ function ensureGenerationRuntime() {
       import("./smart-preprocessing/structure-analyzer.mjs"),
       import("./smart-preprocessing/pattern-optimizer.mjs"),
       import("./smart-preprocessing/pattern-quality.mjs"),
+      import('./services/compact-grid.mjs').then(mod => { window.LibmsCompactGrid = mod; }),
+      import('./services/compact-value-codec.mjs').then(mod => { window.LibmsCompactValues = mod; }),
+      import('./services/creative-workspace-state.mjs').then(mod => { window.LibmsCreativeWorkspace = mod; }),
+      import('./services/project-images.mjs?v=20261202-reference-save-null').then(mod => { window.LibmsProjectImages = mod; }),
       // Stage B0：尺寸模型 / Worker-ready 生成契约。
       // app.js 是 classic script，不能静态 import，所以沿用本仓库既有的
       // 「动态 import 后挂 window.Libms*」约定。
-      import("./services/generation-size.mjs?v=20261001-stage-b0").then((mod) => { window.LibmsGenerationSize = mod; }),
+      import("./services/generation-size.mjs?v=20261111-large-grid-1").then((mod) => { window.LibmsGenerationSize = mod; }),
       // query 必须与 processImage / processProductionV2 里的动态 import 完全一致，
       // 否则同一个模块会被实例化两份（两份模块级状态），这是很难查的隐性分叉。
-      import("./services/source-editor-service.js?v=20261015-source-preprocess-1").then((mod) => { window.LibmsSourceEditor = mod; }),
-      import("./services/generation-request.mjs?v=20261001-stage-b0").then((mod) => { window.LibmsGenerationRequest = mod; }),
+      import("./services/source-editor-service.js?v=20261113-fragment-memory-1").then((mod) => { window.LibmsSourceEditor = mod; }),
+      import("./services/generation-request.mjs?v=20261110-memory-budget").then((mod) => { window.LibmsGenerationRequest = mod; }),
       import("./services/generation-job.mjs?v=20261014-fusion-production-1").then((mod) => { window.LibmsGenerationJob = mod; }),
       // Stage B0.1：尺寸权威链。结构化工程 / 人工标定 / 网格识别给出的尺寸是绝对值，
       // 不允许被长边、裁剪比例或像素倍数再算一遍。
-      import("./services/source-dimensions.mjs?v=20261003-stage-b4").then((mod) => { window.LibmsSourceDimensions = mod; }),
+      import("./services/source-dimensions.mjs?v=20261110-width-5000").then((mod) => { window.LibmsSourceDimensions = mod; }),
       // Stage B3：紧凑结果契约 + 生成 Worker 客户端。
       // worker 的 URL 在 generation-worker-client.mjs 里，必须与这里同一份（含 query），
       // 否则 Worker 会加载到第二份模块图。
-      import("./services/generation-result-codec.mjs?v=20261002-stage-b3").then((mod) => { window.LibmsGenerationResultCodec = mod; }),
-      import("./services/generation-worker-client.mjs?v=20261014-fusion-production-1").then((mod) => { window.LibmsGenerationWorkerClient = mod; }),
+      import("./services/generation-result-codec.mjs?v=20261111-large-grid-1").then((mod) => { window.LibmsGenerationResultCodec = mod; }),
+      import("./services/generation-worker-client.mjs?v=20261111-large-grid-1").then((mod) => { window.LibmsGenerationWorkerClient = mod; }),
     ]).catch((error) => { generationRuntimePromise = null; throw error; });
   }
   return generationRuntimePromise;
@@ -998,11 +994,21 @@ function initializeWorkspaceRuntime() {
   updateResultUi();
 }
 
+function prepareWorkspaceModules() {
+  if (!workspaceModulesPromise) {
+    workspaceModulesPromise = Promise.all([
+      import("./ui/workspace-bootstrap.js?v=20261202-reference-brush"),
+      ensureGenerationRuntime(),
+    ]).catch(error => { workspaceModulesPromise = null; throw error; });
+  }
+  return workspaceModulesPromise;
+}
+
 async function loadWorkspaceOnce() {
   if (workspaceMounted) return workspaceController;
   if (!workspaceLoadPromise) {
     setWorkspaceLoading("正在打开工作台…");
-workspaceLoadPromise = Promise.all([import("./ui/workspace-bootstrap.js?v=20261016-crop-ux-align-1"), ensureGenerationRuntime()])
+workspaceLoadPromise = prepareWorkspaceModules()
       .then(([{ bootstrapWorkspace }]) => {
         workspaceLoaded = true;
         initializeWorkspaceRuntime();
@@ -1026,7 +1032,7 @@ workspaceLoadPromise = Promise.all([import("./ui/workspace-bootstrap.js?v=202610
 
 async function applyWorkspaceEntry(entry) {
   const controller = await loadWorkspaceOnce();
-  if (entry.reason === "image-upload") return loadFile(entry.payload.file);
+  if (entry.reason === "image-upload") return loadFile(entry.payload.file, entry.payload.preparation, null, entry.payload.uploadRevision, entry.payload.overwriteApproved);
   if (entry.reason === "blank-canvas") return createBlankBoard(entry.payload);
   if (entry.reason === "open-project") return controller.openProjectFile?.(entry.payload.file);
   throw new Error(`未知工作台入口：${entry.reason}`);
@@ -1061,10 +1067,18 @@ function queueSourceImageImport(file) {
     if (!window.confirm("导入新图片会替换当前作品，是否继续？")) return;
     state.importApproved = true;
   }
+  const uploadRevision = ++artworkUploadRevision;
+  cancelGeneration('正在导入新的图片');
+  state.generationRequestId = (Number(state.generationRequestId) || 0) + 1;
+  window.dispatchEvent(new CustomEvent('libms:artwork-upload-started', { detail: { uploadRevision, file } }));
   state.importMode = "photo";
   state.autoProcessAfterLoad = true;
   state.restoreAutoSizePending = false;
-  return enterWorkspace("image-upload", { file });
+  // Only the first queued upload overlaps decode/checks with cold module loading.
+  // Keep subsequent uploads sequential to avoid retaining multiple large decoded images.
+  const preparation = !workspaceMounted && !workspaceEntryQueue.length
+    ? prepareImageImport(file, () => uploadRevision === artworkUploadRevision).then(value => ({value}), error => ({error})) : null;
+  return enterWorkspace("image-upload", { file, preparation, uploadRevision, overwriteApproved: Boolean(state.importApproved) });
 }
 
 function init() {
@@ -1570,7 +1584,7 @@ function getGranularity() {
     "granularity",
     els.granularityInput?.value || DEFAULT_GRANULARITY,
     10,
-    500,
+    5000,
   );
 }
 
@@ -2025,8 +2039,26 @@ function enableMiddleButtonPan(element) {
 }
 
 let artworkUploadRevision = 0;
-async function loadFile(file) {
-  if (state.manualEdited && !state.importApproved) { setStatus("手动修改尚未确认覆盖，请先使用工作台的换图操作"); return; }
+function waitForCurrentImport(task, revision) {
+  return new Promise((resolve, reject) => {
+    const finish = (callback, value) => {
+      window.removeEventListener('libms:artwork-upload-started', superseded);
+      window.removeEventListener('libms:artwork-source-reset', superseded);
+      callback(value);
+    };
+    const superseded = () => {
+      if (revision !== artworkUploadRevision) finish(resolve, null);
+    };
+    window.addEventListener('libms:artwork-upload-started', superseded);
+    window.addEventListener('libms:artwork-source-reset', superseded);
+    Promise.resolve(task).then(value => finish(resolve, value), error => finish(reject, error));
+    superseded();
+  });
+}
+
+async function loadFile(file, preparation = null, logicalDimensions = null, queuedRevision = null, overwriteApproved = false) {
+  if (queuedRevision !== null && queuedRevision !== artworkUploadRevision) return;
+  if (state.manualEdited && !state.importApproved && !overwriteApproved) { setStatus("手动修改尚未确认覆盖，请先使用工作台的换图操作"); return; }
   state.importApproved = false;
   if (!isImageFile(file)) {
     setStatus("请用 PNG/JPG");
@@ -2036,8 +2068,10 @@ async function loadFile(file) {
     state.sourceSafetyChecked = false;
     return;
   }
-  const uploadRevision = ++artworkUploadRevision;
-  window.dispatchEvent(new CustomEvent("libms:artwork-upload-started", { detail: { uploadRevision } }));
+  const uploadRevision = queuedRevision ?? ++artworkUploadRevision;
+  cancelGeneration('正在读取新的源图片');
+  state.generationRequestId=(Number(state.generationRequestId)||0)+1;
+  window.dispatchEvent(new CustomEvent("libms:artwork-upload-started", { detail: { uploadRevision, file } }));
 
   if (state.importMode === "restore" || state.importMode === "ocr") {
     if (els.modeSelect) els.modeSelect.value = "palette";
@@ -2047,10 +2081,12 @@ async function loadFile(file) {
   try {
     setStatus("读取图片");
     els.processButton.disabled = true;
-    const prepared = await prepareLocalImage(file);
+    const task = preparation || prepareImageImport(file, () => uploadRevision === artworkUploadRevision).then(value => ({ value }));
+    const ready = await waitForCurrentImport(task, uploadRevision);
     if (uploadRevision !== artworkUploadRevision) return;
-    setStatus("本地审查中");
-    const safety = await runLocalContentSafetyCheck(prepared.dataUrl);
+    if (!ready) return;
+    if (ready.error) throw ready.error;
+    const {prepared, safety, loadedSource} = ready.value;
     if (uploadRevision !== artworkUploadRevision) return;
     if (!safety.allowed) {
       state.sourceDataUrl = "";
@@ -2063,6 +2099,7 @@ async function loadFile(file) {
       els.sourcePreview.removeAttribute("src");
       els.uploadZone.classList.remove("has-image", "drag-over");
       clearResult();
+      window.dispatchEvent(new CustomEvent("libms:generation-error"));
       setStatus("图片疑似违规");
       window.alert("检测到图片可能包含违规内容，无法生成");
       return;
@@ -2071,13 +2108,11 @@ async function loadFile(file) {
     state.sourceDataUrl = prepared.dataUrl;
     state.processedSourceDataUrl = "";
     state.sourceTransform = { crop: null, cropRatio: "free", rotation: 0, flipX: false, flipY: false,
-      brightness: 0, contrast: 0, saturation: 0, sharpen: 0,
+      brightness: 0, contrast: 0, saturation: 0, hue: 0, gamma: 1, sharpen: 0,
       expand: { top: 0, bottom: 0, left: 0, right: 0 }, background: "#ffffff" };
     // 换图 = 换尺寸。先把尺寸打回未解析，新图的新证据才写得进来；
     // 否则上一张图的绝对权威（例如 222×295 的工程）会把新图的弱证据全部挡掉。
     resetSourceDimensions("source-replaced");
-    const loadedSource = await loadImage(prepared.dataUrl);
-    if (uploadRevision !== artworkUploadRevision) return;
     window.libmsStore?.patchState("patternState", { templateLockedMask: null });
     state.sourceNaturalWidth = loadedSource.naturalWidth;
     state.sourceNaturalHeight = loadedSource.naturalHeight;
@@ -2086,7 +2121,7 @@ async function loadFile(file) {
     // Non-destructive automatic framing applies only to ordinary images, never projects/OCR.
     if (state.importMode === "photo") {
       const importedTransform = state.sourceTransform;
-      const { transparentImageBounds } = await import("./services/automatic-generation-size.mjs");
+      const { transparentImageBounds } = await import("./services/automatic-generation-size.mjs?v=20261127-import-latency");
       if (uploadRevision !== artworkUploadRevision) return;
       const automaticCrop = await transparentImageBounds(loadedSource);
       if (uploadRevision !== artworkUploadRevision) return;
@@ -2097,7 +2132,10 @@ async function loadFile(file) {
     // restore / OCR：源图一落地就把识别结果交给权威链，**早于** libms:source-loaded
     // 触发的工作台首帧流程。这样工作台的像素倍数识别（pixel-multiple）会被
     // grid-detection 挡下，不会拿一个更弱的证据把图纸尺寸改掉。
-    applyRestoreSizing(loadedSource);
+    if (logicalDimensions) {
+      state.sourceTransform.crop = null;
+      applySourceDimensions({ ...logicalDimensions, authority: "grid-detection", source: "pixel-grid-restored" });
+    } else applyRestoreSizing(loadedSource);
     window.dispatchEvent(new CustomEvent("libms:source-loaded", { detail: { name: file.name, url: prepared.dataUrl, width: state.sourceNaturalWidth, height: state.sourceNaturalHeight, uploadRevision, importMode: state.importMode } }));
     state.sourceSafetyChecked = true;
     els.sourcePreview.src = state.sourceDataUrl;
@@ -2121,15 +2159,27 @@ async function loadFile(file) {
       // 一次导入出两版图（先按挂载默认尺寸、再按识别尺寸），500 档下等于白烧几分钟。
       if (!workspaceMounted) requestAnimationFrame(() => { processImage(); });
     }
+    return true;
   } catch (error) {
     if (uploadRevision !== artworkUploadRevision) return;
     console.error(error);
     state.autoProcessAfterLoad = false;
     state.restoreAutoSizePending = false;
+    window.dispatchEvent(new CustomEvent("libms:generation-error"));
     setStatus("读取失败");
   } finally {
     if (uploadRevision === artworkUploadRevision) els.processButton.disabled = !state.sourceDataUrl;
   }
+}
+
+async function prepareImageImport(file, isCurrent = () => true) {
+  const prepared = await prepareLocalImage(file);
+  if (!isCurrent()) return null;
+  const decodedSource = loadImage(prepared.dataUrl);
+  const [safety, loadedSource] = await Promise.all([
+    runLocalContentSafetyCheck(prepared.dataUrl, decodedSource), decodedSource,
+  ]);
+  return {prepared, safety, loadedSource};
 }
 
 async function prepareLocalImage(file) {
@@ -2148,10 +2198,10 @@ function readFileAsDataUrl(file) {
   });
 }
 
-async function runLocalContentSafetyCheck(dataUrl) {
+async function runLocalContentSafetyCheck(dataUrl, decodedSource) {
   const model = await loadLocalSafetyModel();
   if (!model) return { allowed: true, skipped: true };
-  const image = await loadImage(dataUrl);
+  const image = await (decodedSource || loadImage(dataUrl));
   const predictions = await model.classify(image);
   const blocked = predictions.find(({ className, probability }) => {
     const threshold = NSFW_THRESHOLDS[className];
@@ -2168,14 +2218,8 @@ async function loadLocalSafetyModel() {
   if (state.safetyModelLoading) return state.safetyModelLoading;
   state.safetyModelLoading = (async () => {
     try {
-      if (!window.tf) await loadScriptOnce(TFJS_SCRIPT_URL);
-      // 顺序不可调换：nsfwjs.load() 依赖前两个 script 挂上的全局量
-      // （window.model / window.group1_shard1of1）。
-      if (!window.model) await loadScriptOnce(NSFWJS_MODEL_URL);
-      if (!window.group1_shard1of1) await loadScriptOnce(NSFWJS_WEIGHTS_URL);
-      if (!window.nsfwjs) await loadScriptOnce(NSFWJS_SCRIPT_URL);
-      if (!window.nsfwjs?.load) return null;
-      state.safetyModel = await withTimeout(window.nsfwjs.load(), SAFETY_MODEL_LOAD_TIMEOUT);
+      const local = await import("./services/content-check-client.mjs");
+      state.safetyModel = await withTimeout(local.createLocalContentCheck(), SAFETY_MODEL_LOAD_TIMEOUT);
       return state.safetyModel;
     } catch (error) {
       console.warn("Local content safety model unavailable", error);
@@ -2270,6 +2314,33 @@ function mapDetailProtectionValue(value) {
  * 换出同一个数，纯属运气。而且它漏掉了 `cleanupStrength`，导致 A/B 对比器
  * 里的 current 一侧用的是引擎默认清理阈值，跟生产不是同一条链路。
  */
+function sharedSourceAdjustments(transform = state.sourceTransform) {
+  return Object.fromEntries(['brightness','contrast','saturation','sharpen'].map(key=>[key,clamp(Number(transform?.[key])||0,key==='sharpen'?0:-100,100)]));
+}
+
+/**
+ * v2.5 引擎专用的**六键**投影：在 `sharedSourceAdjustments` 的四键之外补
+ * 色相与 Gamma（2026-10-19 与上游「调整」分区对齐）。
+ *
+ * 为什么不直接把 hue/gamma 塞进 `sharedSourceAdjustments`：
+ * **gamma 在两条链路上量纲不同**。v2.5 用倍率（0.2…3，中性 1），
+ * 而拼豆引擎（`src/algorithms/pindou-full/config.mjs` 的 `PINDOU_RANGES`）
+ * 用百分数（50…200，中性 100）。而这个函数的返回值会被
+ * `processProductionPindou` 直接 `...adjustments` 展开进 pindou config
+ * （app.js 里那行 `normalizePindouConfig({ ...state.pindouOptions, ...adjustments })`），
+ * 也会在 `setSourceTransform` 里写回 `state.pindouOptions`。
+ * 一旦把倍率制的 gamma=1 混进去，pindou 侧就是 gamma 1/100 → 整图压成黑。
+ * 所以四键函数保持原样不动，六键只喂 v2.5。
+ */
+function sourceToneAdjustments(transform = state.sourceTransform) {
+  return {
+    ...sharedSourceAdjustments(transform),
+    hue: clamp(Number(transform?.hue) || 0, -180, 180),
+    // 缺省必须是 1 而不是 0：0 会被引擎夹成 0.2，等于全图发黑。
+    gamma: transform?.gamma == null || transform?.gamma === '' ? 1 : clamp(transform.gamma, 0.2, 3),
+  };
+}
+
 function buildV25Options(options = {}, maxColors = 0) {
   const legacyDetail = mapDetailProtectionValue(els.detailProtectionSelect?.value || "standard") * 100;
   return {
@@ -2278,6 +2349,8 @@ function buildV25Options(options = {}, maxColors = 0) {
     // 内容预设提示），一个键两个意思是实打实的坑，B4 §2 顺手改名拆开。
     mode: options.preset || state.generationPreset || "auto",
     sampling: options.sampling || state.generationSampling || "auto",
+    localFusionSampler: options.localFusionSampler || undefined,
+    sourceAdjustments: sourceToneAdjustments(options.sourceAdjustments ?? state.sourceTransform),
     detailProtection: options.detailProtection == null ? legacyDetail : Number(options.detailProtection),
     edgeProtection: options.edgeProtection == null ? legacyDetail : Number(options.edgeProtection),
     cleanupStrength: options.cleanupStrength == null ? 50 : Number(options.cleanupStrength),
@@ -2653,7 +2726,9 @@ async function processImageV2(image, palette, { width, height, requestId = null,
   const resolved = buildV25Options(options, maxColors);
   // Unified production entry: native sampling when safe, shared V2.5 finishing.
   resolved.localFusionEnabled = true;
+  if(width*height>1_000_000)resolved.largeBlockRows=window.LibmsGenerationSize.checkGenerationResources(width,height).blockRows;
   const toleranceEnabled = resolved.smartColorTolerance.enabled === true;
+  if(width*height>1_000_000&&toleranceEnabled)throw new Error("超大图暂不支持智能色差容差，请先关闭此项后生成");
   let tolerancePaletteContext = null;
   if (toleranceEnabled) {
     const paletteKey = getCurrentPaletteKey();
@@ -2674,7 +2749,7 @@ async function processImageV2(image, palette, { width, height, requestId = null,
   // 返回 null = 「这次不调优」（模式不适用 / 只有一个候选），照常走下面的单次生成。
   let result = null;
   try {
-    result = await runAutoTuneV2({
+    result = width * height > 1_000_000 ? null : await runAutoTuneV2({
       sourceImageData, resolved, palette, maxColors, width, height, requestId: reqId,
     });
   } catch (error) {
@@ -2712,7 +2787,8 @@ async function processImageV2(image, palette, { width, height, requestId = null,
   //   originalGridClone      —— 整图深拷。§13-B 的「无必要深 clone」指的就是它。
   //   chartUrl / uiUpdate / eventDispatch / gallery / status —— 渲染与广播。
   let t = commitPhase(profiling);
-  state.grid = result.grid.map((row) => row.map((cell) => {
+  if (globalThis.window?.LibmsCompactGrid?.isCompactGrid(result.grid)) state.grid = result.grid;
+  else state.grid = result.grid.map((row) => row.map((cell) => {
     if (!cell) return null;
     const rgbValue = Array.isArray(cell.rgb) ? cell.rgb : [cell.rgb?.[0] ?? 0, cell.rgb?.[1] ?? 0, cell.rgb?.[2] ?? 0];
     return { code: cell.code, rgb: [...rgbValue], hex: cell.hex || rgbToHex(rgbValue), ...(toleranceEnabled && cell.paletteId != null ? { paletteId: cell.paletteId } : {}) };
@@ -2728,7 +2804,7 @@ async function processImageV2(image, palette, { width, height, requestId = null,
   state.generationEngineLast = "v2.5";
   state.algorithmEngineLast = "current";
   t = commitPhase(profiling);
-  state.generationOriginalGrid = cloneGrid(state.grid);
+  state.generationOriginalGrid = globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid) ? null : cloneGrid(state.grid);
   commitMark("originalGridClone", t);
   state.generationOptimizedGrid = null;
   state.optimizerReport = null;
@@ -2749,7 +2825,9 @@ async function processImageV2(image, palette, { width, height, requestId = null,
   }
   if (profiling && state.smartToleranceReport) console.debug("[smart-color-tolerance]", state.smartToleranceReport);
   state.smartReport = {
+    optimizationSourceDescriptor: result.diagnostics?.optimizationSourceDescriptor || null,
     localFusion: result.diagnostics?.localFusion || null,
+    largeRaster: result.pipeline?.algorithm === "large-raster-blocks-v1" ? {pipeline:result.pipeline,diagnostics:result.diagnostics,decodeMs:result.decodeMs} : null,
     subjectCrop: result.diagnostics?.subjectCrop || null,
     autoBackground: result.diagnostics?.autoBackground || null,
     strokeProtection: result.diagnostics?.strokeProtection || null,
@@ -2778,7 +2856,7 @@ async function processImageV2(image, palette, { width, height, requestId = null,
   window.dispatchEvent(new CustomEvent("libms:project-result", { detail: resultDetail }));
   commitMark("eventDispatch", t);
   t = commitPhase(profiling);
-  if (saveGallery) saveCurrentToGallery();
+  if (saveGallery && !globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid)) saveCurrentToGallery();
   commitMark("gallery", t);
   t = commitPhase(profiling);
   setStatus(getGeneratedStatus());
@@ -2816,11 +2894,13 @@ async function processProductionV2(options = {}) {
   setStatus("V2.5 正在生成");
   els.processButton.disabled = true;
   try {
+    const transform=structuredClone(state.sourceTransform||{});
     const original = await loadOriginalSourceImage(state.sourceDataUrl);
     const sourceEditor = await loadSourceEditor();
     if (isStaleGenerationRequest(options.requestId)) return false;
-    state.processedSourceDataUrl = sourceEditor.hasSourceTransform(state.sourceTransform)
-      ? sourceEditor.renderSourceTransform(original, state.sourceTransform).toDataURL("image/png") : state.sourceDataUrl;
+    const geometryTransform=sourceEditor.geometrySourceTransform(transform);
+    state.processedSourceDataUrl = sourceEditor.hasSourceTransform(geometryTransform)
+      ? sourceEditor.renderSourceTransform(original, geometryTransform).toDataURL("image/png") : state.sourceDataUrl;
     const image = state.processedSourceDataUrl === state.sourceDataUrl ? original : await loadImage(state.processedSourceDataUrl);
     if (isStaleGenerationRequest(options.requestId)) return false;
     // Source geometry must remain original; transformed dimensions are derived
@@ -2834,7 +2914,7 @@ async function processProductionV2(options = {}) {
     return await processImageV2(image, palette, {
       width: size.width, height: size.height, requestId: options.requestId,
       maxColors: clamp(Number(els.maxColorsInput?.value || 0), 0, palette.length),
-      options: state.productionGenerationOptions || {}, saveGallery: options.saveGallery !== false,
+      options: {...state.productionGenerationOptions,sourceAdjustments:transform}, saveGallery: options.saveGallery !== false,
     });
   } catch (error) {
     // 主动取消 / 被更新的请求取代 —— 都是**预期结局**，不是失败。
@@ -2925,7 +3005,7 @@ function applyBgsResult(result, { maxColors, startedAt, unknownCodes }) {
   state.stats = calculateStats(state.grid);
   state.generationMilliseconds = Math.round(performance.now() - startedAt);
   state.algorithmEngineLast = "bgs";
-  state.generationOriginalGrid = cloneGrid(state.grid);
+  state.generationOriginalGrid = globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid) ? null : cloneGrid(state.grid);
   state.generationOptimizedGrid = null;
   state.optimizerReport = null;
   state.showingOptimizedGrid = true;
@@ -3038,7 +3118,7 @@ function applyPwResult(result, { engine, maxColors, startedAt, unknownCodes }) {
   state.stats = calculateStats(state.grid);
   state.generationMilliseconds = Math.round(performance.now() - startedAt);
   state.algorithmEngineLast = engine;
-  state.generationOriginalGrid = cloneGrid(state.grid);
+  state.generationOriginalGrid = globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid) ? null : cloneGrid(state.grid);
   state.generationOptimizedGrid = null;
   state.optimizerReport = null;
   state.showingOptimizedGrid = true;
@@ -3137,6 +3217,7 @@ async function processProductionPindou(options = {}) {
   if (state.manualEdited && !options.overwriteApproved) throw new Error("手动编辑尚未确认覆盖");
   if (state.isProcessingImage) throw new Error("正在生成，请稍候");
   const source = state.sourceDataUrl;
+  const sourceTransform=structuredClone(state.sourceTransform||{}),transformSignature=JSON.stringify(sourceTransform);
   const requestId = options.requestId ?? (Number(state.generationRequestId) || 0);
   const settings = JSON.stringify(state.pindouOptions || {});
   const palette = getGenerationPaletteColors().map(color => ({ ...color, rgb: [...color.rgb] }));
@@ -3145,6 +3226,7 @@ async function processProductionPindou(options = {}) {
   const longEdge = getGenerationLongEdge();
   const current = () => !isStaleGenerationRequest(requestId)
     && state.generationEngine === "pindou" && state.sourceDataUrl === source
+    && JSON.stringify(state.sourceTransform||{}) === transformSignature
     && settings === JSON.stringify(state.pindouOptions || {})
     && getCurrentPaletteKey() === paletteKey && JSON.stringify(getGenerationPaletteColors()) === paletteIdentity
     && getGenerationLongEdge() === longEdge;
@@ -3166,17 +3248,33 @@ async function processProductionPindou(options = {}) {
       state.sourceSafetyChecked = true;
     }
     const [{ runPindouWorker, materializePindouResult }, { normalizePindouConfig }] = await Promise.all([
-      import("./services/pindou-worker-client.mjs?v=20261014-native-preview-3"), import("./src/algorithms/pindou-full/config.mjs?v=20261014-host-2"),
+      import("./services/pindou-worker-client.mjs?v=20261111-large-grid-1"), import("./src/algorithms/pindou-full/config.mjs?v=20261110-memory-budget"),
     ]);
     if (!current()) throw generationOutcomeError("stale");
-    const config = normalizePindouConfig({ ...state.pindouOptions, paletteId: paletteKey,
+    const sourceEditor=await loadSourceEditor();
+    if(!current())throw generationOutcomeError('stale');
+    const geometryTransform=sourceEditor.geometrySourceTransform(sourceTransform);
+    const transformed=sourceEditor.hasSourceTransform(geometryTransform);
+    let workerSource=source;
+    if(transformed){
+      const original=await loadOriginalSourceImage(source);
+      if(!current())throw generationOutcomeError('stale');
+      workerSource=sourceEditor.renderSourceTransform(original,geometryTransform).toDataURL('image/png');
+    }
+    const adjustments=sharedSourceAdjustments(sourceTransform);
+    const config = normalizePindouConfig({ ...state.pindouOptions, paletteId: paletteKey,alphaSafeSharpen:true,
+      ...adjustments,
+      ...(transformed?{rotate:0,flipH:false,flipV:false,crop:null}:{}),
       ...(options.width != null && options.height != null ? { lockAspect: false } : {}),
       ...(options.width != null ? { gridW: options.width } : {}),
       ...(options.height != null ? { gridH: options.height } : {}),
     });
     setStatus("拼豆引擎正在后台生成");
     const workerStart = performance.now();
-    const result = await runPindouWorker({ source, palette, config, requestId }, { isCurrent: current });
+    const result = await runPindouWorker({ source:workerSource, palette, config, requestId }, { isCurrent: current, onStage: (stage,progress) => {
+      const label=stage==='palette'?'正在分析图片':'正在生成图纸';
+      setStatus(progress?.total>0?`${label} ${Math.round(progress.completed/progress.total*100)}%`:label);
+    } });
     pindouTiming.workerRoundtripMs = performance.now() - workerStart;
     const materializeStart = performance.now();
     const native = await materializePindouResult(result, { isCurrent: current });
@@ -3204,13 +3302,14 @@ async function processProductionPindou(options = {}) {
     state.smartReport = null;
     const publishStart = performance.now();
     state.pindouReport = { engine: "pindou", sourceSha: "ad668369a648027208ed188e44322a868a67f6a9", config: native.config, stages: native.metrics, performance: pindouTiming };
-    state.processedSourceDataUrl = source;
+    state.processedSourceDataUrl = workerSource;
     state.backgroundDecision = "";
     state.paletteLabel = getCurrentPaletteLabel();
     state.assemblyHideCellText = false;
     // Worker encodes a compact preview. Export still renders the applied grid on demand.
     state.previewUrl = previewUrl;
     state.chartUrl = previewUrl;
+    chartUrlsDirty = false;
     state.previewRenderCell = 1;
     updateResultUi();
     updateOptimizationToggle();
@@ -3242,6 +3341,22 @@ async function processProductionPindou(options = {}) {
 }
 
 async function processImage(options = {}) {
+  try {
+    const resourceSize = options.width != null && options.height != null
+      ? { width: options.width, height: options.height }
+      : resolveGenerationDimensions(getGenerationLongEdge());
+    if (resourceSize?.width * resourceSize?.height > 1_000_000 && state.generationEngine !== 'pindou' && ['bgs','pindou-workbench','hybrid-pw'].includes(state.algorithmEngine)) {
+      throw new Error('超大图请使用默认生成器或拼豆引擎，当前实验算法尚不支持分块计算');
+    }
+    if (resourceSize && !window.LibmsGenerationSize.checkGenerationResources(resourceSize.width, resourceSize.height, { autoPreview: options.autoPreview === true }).allowed) {
+      setStatus('大图参数已更新，点击生成后应用');
+      return false;
+    }
+  } catch (error) {
+    state.lastGenerationError = error.message;
+    setStatus(error.message);
+    return false;
+  }
   if (window.libmsStore?.get("patternState", "templateLockedMask")?.some(row => row.some(Boolean))) {
     setStatus("请先解除母版锁定，再重新生成图纸");
     return false;
@@ -3335,7 +3450,7 @@ async function processImage(options = {}) {
     }
     // 陈旧结果保护：这一路已经过了多个 await（安全审查 / 加载图片 / 动态 import），
     // 期间可能有更新的请求发出。只有仍是最新请求才允许写回 state。
-    if (options.requestId != null && Number(options.requestId) !== Number(state.generationRequestId)) {
+    if (isStaleGenerationRequest(options.requestId)) {
       setStatus("已放弃过期的生成结果");
       return false;
     }
@@ -3420,9 +3535,11 @@ window.compareCurrentAndRegionalBlockV2 = async () => {
   try {
     els.modeSelect.value = "portrait-premium";
     if (!await processImage({ saveGallery: false })) throw new Error("CURRENT 生成失败");
+    ensureChartUrls();
     const current = { preview: state.previewUrl, actualColors: state.stats.length };
     els.modeSelect.value = "regional-block-v2";
     if (!await processImage({ saveGallery: false })) throw new Error("REGIONAL_BLOCK_V2 生成失败");
+    ensureChartUrls();
     const report = state.regionalBlockReport;
     const comparison = {
       current: { preview: current.preview, actualColors: current.actualColors, metricsOnSameMacro: report?.currentOnSameMacro },
@@ -3879,7 +3996,7 @@ function applySourceDimensions(input) {
   state.sourceDimensions = outcome.dimensions;
   // #granularity-input 是 UI 投影，单向：真源 → DOM。
   // 反过来读它当尺寸真源，就是 B0.1 要拆掉的那条旧链路。
-  syncRangeControls("granularity", Math.max(next.width, next.height), 10, 500);
+  syncRangeControls("granularity", Math.max(next.width, next.height), 10, 5000);
   window.dispatchEvent(new CustomEvent("libms:source-dimensions", { detail: outcome.dimensions }));
   return outcome;
 }
@@ -3904,6 +4021,7 @@ function resolveGenerationDimensions(longEdge) {
     ? authorityApi.resolveSizeFromEvidence(state.sourceDimensions, { longEdge: edge, ratio, derive })
     : derive(edge, ratio);
   if (!size) return null;
+  ratioApi.checkGenerationResources(size.width, size.height);
   // 派生出来的长边回写 state；绝对权威不回写 —— 那不是「用户选的长边」。
   if (!size.absolute) state.generationLongEdge = size.longEdge;
   return { longEdge: size.longEdge, width: size.width, height: size.height };
@@ -3939,7 +4057,7 @@ function getGenerationLongEdge() {
  */
 async function loadSourceEditor() {
   if (window.LibmsSourceEditor) return window.LibmsSourceEditor;
-  const mod = await import("./services/source-editor-service.js?v=20261015-source-preprocess-1");
+  const mod = await import("./services/source-editor-service.js?v=20261113-fragment-memory-1");
   window.LibmsSourceEditor = mod;
   return mod;
 }
@@ -3956,7 +4074,14 @@ async function loadSourceEditor() {
  */
 function isStaleGenerationRequest(requestId) {
   if (requestId == null) return false;
-  return Number(requestId) !== (Number(state.generationRequestId) || 0);
+  if (Number(requestId) !== (Number(state.generationRequestId) || 0)) return true;
+  // Main-thread-only lease: never serialized into Worker input. Palette edits
+  // can precede the next debounced generate() call, without advancing its ID.
+  const lease = isStaleGenerationRequest.lease;
+  if (lease && Number(lease.requestId) === Number(requestId)) {
+    try { return !lease.isCurrent(); } catch { return true; }
+  }
+  return false;
 }
 
 /* ── 「预期结局」与「真失败」必须分开（Stage B3 §29 / §31）────────────────
@@ -4099,8 +4224,9 @@ async function runGenerationJob({ image, mode, size, palette, maxColors, overrid
         // 第二个候选会拿到空 buffer（表现为「data 长度不匹配」，看不出根因）。
         // 多一次克隆（几 MB）换「候选能连续跑」，值。
         transfer,
-        onProgress: (phase) => {
-          const label = GENERATION_PHASE_LABELS[phase] || "正在生成…";
+        onProgress: (phase, progress) => {
+          const baseLabel = GENERATION_PHASE_LABELS[phase] || "正在生成…";
+          const label=progress?.total>0?`${baseLabel} ${Math.min(100,Math.round(progress.completed/progress.total*100))}%`:baseLabel;
           setStatus(label);
           // 工作台顶栏的状态位由 ui/workspace.js 渲染。它只认 store，
           // 所以进度必须**同时**以事件广播出去 —— 只写 legacy 状态栏的话，
@@ -4112,10 +4238,12 @@ async function runGenerationJob({ image, mode, size, palette, maxColors, overrid
       // 取消 / 被新请求取代：这是**预期结局**，绝不能退回主线程重跑一遍
       // —— 那等于「点了取消反而又开始算」。
       if (error?.name === "AbortError" || error?.name === "StaleGenerationError") throw error;
+      if (size.width * size.height > 1_000_000) throw error;
       console.warn("生成 Worker 失败，退回主线程执行", error);
     }
   }
 
+  if (size.width * size.height > 1_000_000) throw new Error("超大图需要支持后台计算的浏览器，请使用最新版电脑浏览器");
   const envelope = job.executeGenerationJob(request);
   if (!envelope.ok) throw new Error(envelope.message);
   return {
@@ -4853,6 +4981,13 @@ function nearestColor(red, green, blue, palette, context = {}) {
 }
 
 function calculateStats(grid) {
+  if (globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid)) {
+    const data = window.LibmsCompactGrid.compactGridData(grid), counts = window.LibmsCompactGrid.compactGridCounts?.(grid);
+    const countAt = counts ? index => counts.get(index) || 0 : (() => { const fallback = new Uint32Array(data.palette.length); for (const index of data.indices) if (index >= 0) fallback[index]++; return index => fallback[index]; })();
+    const byIdentity = new Map();
+    data.palette.forEach((color, index) => { if (!countAt(index)) return; const key=color.paletteId||color.code; const entry=byIdentity.get(key); if(entry)entry.count+=countAt(index);else byIdentity.set(key,{...cloneColor(color),count:countAt(index)}); });
+    return [...byIdentity.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
+  }
   const map = new Map();
   for (const row of grid) {
     for (const color of row) {
@@ -4948,8 +5083,19 @@ function toggleGeneratedOptimization() {
  *   · 编码大 → PNG 压缩的问题，可以延后（只在真的要看图时才编码）。
  * 子段一律用 `chart.` 前缀，外层汇总会按前缀排除，避免重复计数。
  */
-function refreshChartUrl() {
+function refreshChartUrl({ force = false } = {}) {
+  if (!force && document.body.classList.contains("phase2-workspace")) {
+    // The workbench renders the canonical grid directly; PNGs are derived export/preview data.
+    chartUrlsDirty = true;
+    state.previewUrl = "";
+    state.chartUrl = "";
+    return;
+  }
   const maxSide = Math.max(state.width, state.height);
+  if (maxSide > 1000) {
+    const url = createLightPreviewCanvas(state.grid).toDataURL('image/png');
+    state.previewUrl=url;state.chartUrl=url;state.previewRenderCell=1;chartUrlsDirty=false;return;
+  }
   const cell = maxSide > 260 ? 4 : maxSide > 160 ? 6 : 8;
   state.previewRenderCell = cell;
   const profiling = commitProfileOn();
@@ -4974,11 +5120,23 @@ function refreshChartUrl() {
     state.previewUrl = fallbackUrl;
     state.chartUrl = fallbackUrl;
   }
+  chartUrlsDirty = false;
+}
+
+function ensureChartUrls() {
+  if (chartUrlsDirty && state.grid.length) refreshChartUrl({ force: true });
 }
 
 function createLightPreviewCanvas(grid) {
   const rows = grid.length;
   const columns = grid[0]?.length || 1;
+  if (Math.max(columns, rows) > 1600) {
+    const scale = 1600 / Math.max(columns, rows), canvas = document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(columns*scale));canvas.height=Math.max(1,Math.round(rows*scale));
+    const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(canvas.width,canvas.height), compact=globalThis.window?.LibmsCompactGrid?.compactGridData(grid);
+    for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){const sy=Math.min(rows-1,Math.floor((y+.5)/scale)),sx=Math.min(columns-1,Math.floor((x+.5)/scale)), c=compact?compact.palette[compact.indices[sy*columns+sx]]:grid[sy]?.[sx];if(c){const p=(y*canvas.width+x)*4;pixels.data.set(c.rgb,p);pixels.data[p+3]=255;}}
+    ctx.putImageData(pixels,0,0);return canvas;
+  }
   const cell = Math.max(2, Math.min(10, Math.floor(900 / Math.max(columns, rows))));
   const padding = 16;
   const canvas = document.createElement("canvas");
@@ -5001,6 +5159,13 @@ function createLightPreviewCanvas(grid) {
 function createGalleryThumbnailCanvas(grid) {
   const rows = grid.length;
   const columns = grid[0]?.length || 1;
+  if (Math.max(columns, rows) > 420) {
+    const scale = 420 / Math.max(columns, rows), canvas = document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(columns*scale));canvas.height=Math.max(1,Math.round(rows*scale));
+    const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(canvas.width,canvas.height), compact=globalThis.window?.LibmsCompactGrid?.compactGridData(grid);
+    for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){const sy=Math.min(rows-1,Math.floor((y+.5)/scale)),sx=Math.min(columns-1,Math.floor((x+.5)/scale)), c=compact?compact.palette[compact.indices[sy*columns+sx]]:grid[sy]?.[sx];if(c){const p=(y*canvas.width+x)*4;pixels.data.set(c.rgb,p);pixels.data[p+3]=255;}}
+    ctx.putImageData(pixels,0,0);return canvas;
+  }
   const cell = Math.max(2, Math.min(8, Math.floor(420 / Math.max(columns, rows))));
   const padding = 12;
   const canvas = document.createElement("canvas");
@@ -5778,7 +5943,10 @@ function updateResultUi() {
   document.body.classList.toggle("has-result", hasResult);
 
   if (hasResult) {
-    els.resultPreview.src = state.previewUrl || state.chartUrl;
+    if (!document.body.classList.contains("phase2-workspace")) {
+      ensureChartUrls();
+      els.resultPreview.src = state.previewUrl || state.chartUrl;
+    }
     const tileSummary = getTileSummary();
     const mirrorSummary = isMirrorEnabled() ? "镜像" : "";
     const printSummary = getA4PrintSummary();
@@ -5883,6 +6051,7 @@ function getPatternDifficulty(grid, stats) {
 }
 
 function openPreview() {
+  ensureChartUrls();
   if (!state.previewUrl && !state.chartUrl) return;
   state.previewZoom = 1;
   state.previewModalUsesCurrentGrid = true;
@@ -5906,6 +6075,7 @@ function setPreviewZoom(value) {
         zoom: state.previewZoom,
       }).toDataURL("image/png");
     } else {
+      ensureChartUrls();
       els.modalPreviewImage.src = state.previewUrl;
     }
     state.previewDetailCodesVisible = showCodes;
@@ -5915,7 +6085,7 @@ function setPreviewZoom(value) {
 
 let constructionSheetRenderer;
 let constructionSheetPixelSize;
-const constructionSheetRendererReady = import("./services/png-pattern-export-renderer.js?v=20261008-selection-popover-r24").then((module) => {
+const constructionSheetRendererReady = import("./services/png-pattern-export-renderer.js?v=20261111-large-grid-1").then((module) => {
   constructionSheetRenderer = module.renderPngPatternCanvas;
   constructionSheetPixelSize = module.pngPatternPixelSize;
 });
@@ -5938,7 +6108,7 @@ async function downloadLegacyPatternPdf(settings = {}) {
   if (state.generationEngine !== "v2.5" && !ensureInviteRegistered()) return false;
   if (!state.grid.length) throw new Error("请先生成图纸");
   const grid = getExportGrid();
-  const { buildPatternPdfWithCjk } = await import("./services/export-v2-service.js?v=20261008-selection-popover-r24");
+  const { buildPatternPdfWithCjk } = await import("./services/export-v2-service.js?v=20261111-large-grid-1");
   const blob = await buildPatternPdfWithCjk(grid, {
     title: `${settings.name || buildGalleryTitle()}${getMirrorLabel() ? " · 镜像" : ""}`,
     paletteLabel: getChartPaletteLabel(),
@@ -5958,6 +6128,12 @@ async function downloadLegacyPatternPdf(settings = {}) {
 async function downloadPreviewImage() {
   if (!state.grid.length) return;
   const exportGrid = getExportGrid();
+  if(globalThis.window?.LibmsCompactGrid?.isCompactGrid(exportGrid)){
+    setStatus('正在导出大图预览');
+    const {renderLargePngBlob}=await import('./services/large-png-export.mjs?v=20261111-large-grid-1');
+    const blob=await renderLargePngBlob(exportGrid,{cellSize:1,showCodes:false,showGrid:false,showCoordinates:false});
+    downloadBlob(blob,buildPreviewDownloadName());setStatus('已下载预览图');return;
+  }
   recordLocalExportGrid(exportGrid, "preview", { showCodes: false, showGrid: false });
   await constructionSheetRendererReady;
   const canvas = renderLegacyConstructionSheet(exportGrid, { showCodes: false, showGrid: false });
@@ -6092,9 +6268,8 @@ function splitGridIntoTiles(grid, tileSize) {
       const y0 = row * tileSize;
       const width = Math.min(tileSize, columns - x0);
       const height = Math.min(tileSize, rows - y0);
-      const tileGrid = Array.from({ length: height }, (_, y) =>
-        grid[y0 + y].slice(x0, x0 + width).map(cloneColor),
-      );
+      const tileFactory = () => Array.from({ length: height }, (_, y) => grid[y0+y].slice(x0,x0+width).map(cloneColor));
+      const lazy=globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid),tileGrid=lazy?null:tileFactory();
       tiles.push({
         col: col + 1,
         row: row + 1,
@@ -6105,8 +6280,7 @@ function splitGridIntoTiles(grid, tileSize) {
         y1: y0 + height,
         width,
         height,
-        grid: tileGrid,
-        stats: calculateStats(tileGrid),
+        ...(lazy?{get grid(){return tileFactory();},get stats(){return calculateStats(tileFactory());}}:{grid:tileGrid,stats:calculateStats(tileGrid)}),
       });
     }
   }
@@ -6149,9 +6323,8 @@ function splitGridIntoTilesBySize(grid, tileWidth, tileHeight, extra = {}) {
       const y0 = row * tileHeight;
       const width = Math.min(tileWidth, columns - x0);
       const height = Math.min(tileHeight, rows - y0);
-      const tileGrid = Array.from({ length: height }, (_, y) =>
-        grid[y0 + y].slice(x0, x0 + width).map(cloneColor),
-      );
+      const tileFactory = () => Array.from({ length: height }, (_, y) => grid[y0+y].slice(x0,x0+width).map(cloneColor));
+      const lazy=globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid),tileGrid=lazy?null:tileFactory();
       tiles.push({
         col: col + 1,
         row: row + 1,
@@ -6162,8 +6335,7 @@ function splitGridIntoTilesBySize(grid, tileWidth, tileHeight, extra = {}) {
         y1: y0 + height,
         width,
         height,
-        grid: tileGrid,
-        stats: calculateStats(tileGrid),
+        ...(lazy?{get grid(){return tileFactory();},get stats(){return calculateStats(tileFactory());}}:{grid:tileGrid,stats:calculateStats(tileGrid)}),
       });
     }
   }
@@ -6190,13 +6362,13 @@ function getExportSubtitle() {
 function getExportGrid() {
   let grid = cloneGrid(state.grid);
   const maxColors = state.paletteBudget?.effective || null;
-  if (maxColors != null && !state.manualEdited) {
+  if (maxColors != null && !state.manualEdited && !globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid)) {
     const validation = window.LibmsRegionAwareQuantizer?.validateFinalPattern?.(grid, maxColors);
     if (validation && !validation.valid) grid = applyFinalPaletteBudget(grid, maxColors).grid;
     validateCurrentPatternOrThrow(grid, maxColors);
   }
   const textLayers = globalThis.window?.libmsStore?.get?.("editorState", "textLayers") || [];
-  const composed = globalThis.window?.LibmsTextLayers?.composeLockedTextGrid?.(grid, textLayers, getCurrentPalette()) || grid;
+  const composed = textLayers.length ? (globalThis.window?.LibmsTextLayers?.composeLockedTextGrid?.(grid, textLayers, getCurrentPalette()) || grid) : grid;
   const mask = globalThis.window?.libmsStore?.get?.("patternState", "templateLockedMask");
   const protectedComposite = mask?.some(row => row.some(Boolean))
     ? composed.map((row, y) => row.map((cell, x) => mask[y]?.[x] ? grid[y][x] : cell)) : composed;
@@ -6205,12 +6377,14 @@ function getExportGrid() {
 
 function recordLocalExportGrid(grid, kind, settings) {
   if (!["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)) return;
+  if (globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid)) { document.body.dataset.lastExportGrid = JSON.stringify({kind,settings,width:grid[0].length,height:grid.length,compact:true});return; }
   document.body.dataset.lastExportGrid = JSON.stringify({ kind, settings,
     width: grid[0]?.length || 0, height: grid.length,
     matrix: grid.map((row) => row.map((color) => color?.code || null)) });
 }
 
 function mirrorGrid(grid) {
+  if(globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid))return window.LibmsCompactGrid.mirrorCompactGrid(grid,"horizontal");
   return grid.map((row) => row.slice().reverse().map(cloneColor));
 }
 
@@ -8122,6 +8296,7 @@ function cloneColor(color) {
 }
 
 function cloneGrid(grid) {
+  if (globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid)) return window.LibmsCompactGrid.cloneCompactGrid(grid);
   return grid.map((row) => row.map(cloneColor));
 }
 
@@ -8150,24 +8325,75 @@ window.captureLegacyGenerationBaseline = () => ({
   usedColors: state.stats.length,
   totalBeads: state.stats.reduce((sum, item) => sum + item.count, 0),
   paletteCodeDistribution: Object.fromEntries(state.stats.map((item) => [item.code, item.count])),
-  matrix: state.grid.map((row) => row.map((color) => color?.code || null)),
+  matrix: globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid) ? {compact:true,width:state.width,height:state.height} : state.grid.map((row) => row.map((color) => color?.code || null)),
 });
 
 // Thin UI adapter: existing Color Grid, palette and generation functions remain authoritative.
 window.LibmsWorkspaceBridge = {
   getSourceUploadRevision: () => artworkUploadRevision,
+  getWorkbenchDocumentKey: () => {
+    const registry=window.libmsStore?.get('documentState','workspaceDocuments');
+    return registry?`${registry.activeId}:${registry.epoch}:${artworkUploadRevision}`:null;
+  },
+  async prepareWorkspaceImage(file) {
+    if(!isImageFile(file))throw new Error('请选择可以识别的图片文件');
+    const prepared=await prepareLocalImage(file),safety=await runLocalContentSafetyCheck(prepared.dataUrl);
+    if(!safety.allowed)throw new Error('图片未通过本地内容检查，未加入作品库');
+    const image=await loadOriginalSourceImage(prepared.dataUrl);
+    const {transparentImageBounds}=await import('./services/automatic-generation-size.mjs?v=20261127-import-latency');
+    return {dataUrl:prepared.dataUrl,name:file.name,width:image.naturalWidth,height:image.naturalHeight,crop:await transparentImageBounds(image)};
+  },
+  async prepareDocumentSwitch() {
+    cancelGeneration('正在切换作品');
+    artworkUploadRevision+=1;state.generationRequestId=(Number(state.generationRequestId)||0)+1;
+    const started=performance.now();
+    while(this.isGenerating()){
+      if(performance.now()-started>5000)throw new Error('原作品的生成任务尚未结束，未切换作品，请稍后重试');
+      await new Promise(resolve=>setTimeout(resolve,16));
+    }
+    smartToleranceSession?.clear();smartToleranceCommittedGrid=null;
+  },
+  syncDocumentControls() {
+    if(els.schemeNameInput)els.schemeNameInput.value=window.libmsStore?.get('documentState','name')||'';
+    const key=window.libmsStore?.get('paletteState','id')||'',size=Number(String(key).match(/-(\d+)$/)?.[1]);
+    this.setActivePalette(state.selectedBrand,size||undefined);this.setMaxColors(state.maxColors);
+    if(state.generationLongEdge)syncRangeControls('granularity',state.generationLongEdge,10,5000);
+    if(els.sourcePreview){els.sourcePreview.hidden=!state.sourceDataUrl;if(state.sourceDataUrl)els.sourcePreview.src=state.sourceDataUrl;else els.sourcePreview.removeAttribute('src');}
+    els.uploadZone?.classList.toggle('has-image',Boolean(state.sourceDataUrl));
+    refreshChartUrl();updateResultUi();
+  },
+  applyWorkspaceObjectState({field,layers,activeId}) {
+    if(!['textLayers','qrLayers'].includes(field)||!Array.isArray(layers))return false;
+    window.libmsStore.patchState('editorState',{[field]:structuredClone(layers),[field==='textLayers'?'activeTextLayerId':'activeQrLayerId']:activeId||null});
+    window.libmsStore.patchState('statusState',{dirty:true});return true;
+  },
+  applyWorkspaceVersionState(snapshot) {
+    if(!this.applyTemplateSnapshot({...snapshot,templateLockedMask:snapshot.templateLockedMask??null}))return false;
+    window.libmsStore.batch(()=>{
+      window.libmsStore.patchState('documentState',{name:snapshot.projectTitle||state.sourceName});
+      window.libmsStore.patchState('canvasState',{width:snapshot.width,height:snapshot.height});
+      window.libmsStore.patchState('referenceState',structuredClone(snapshot.reference||{}));
+      window.libmsStore.patchState('editorState',{wsSelection:null,selectedCell:null,textLayers:structuredClone(snapshot.textObjects||[]),activeTextLayerId:null,qrLayers:structuredClone(snapshot.qrObjects||[]),activeQrLayerId:null});
+      window.libmsStore.patchState('statusState',{hasPattern:true,dirty:true});
+    });return true;
+  },
   createBlankCanvas: ({ width, height } = {}) => createBlankBoard({ width, height }),
-  getResult: () => ({
+  getResult: () => Object.defineProperties({
     width: state.width, height: state.height, grid: state.grid, colors: state.stats,
     usedColors: state.stats.length, totalBeads: state.stats.reduce((sum, color) => sum + color.count, 0),
-    sourceUrl: state.processedSourceDataUrl || state.sourceDataUrl, sourceOriginalUrl: state.sourceDataUrl, sourceName: state.sourceName, sourceWidth: state.sourceNaturalWidth, sourceHeight: state.sourceNaturalHeight, previewUrl: state.previewUrl,
-    patternUrl: state.chartUrl, paletteKey: getCurrentPaletteKey(),
+    sourceUrl: state.processedSourceDataUrl || state.sourceDataUrl, sourceOriginalUrl: state.sourceDataUrl, sourceName: state.sourceName, sourceWidth: state.sourceNaturalWidth, sourceHeight: state.sourceNaturalHeight,
+    paletteKey: getCurrentPaletteKey(),
     maxColors: Number(els.maxColorsInput?.value || 0), manualEdited: state.manualEdited,
     algorithmEngine: state.algorithmEngine, algorithmEngineLast: state.algorithmEngineLast || null,
     generationEngine: state.generationEngine, generationEngineLast: state.generationEngineLast || null,
     pindouOptions: structuredClone(state.pindouOptions || {}),
+  }, {
+    // Do not encode PNGs when result metadata is spread, broadcast or serialized.
+    previewUrl: { get() { ensureChartUrls(); return state.previewUrl; } },
+    patternUrl: { get() { ensureChartUrls(); return state.chartUrl; } },
   }),
   getCell(x, y) { return cloneColor(state.grid[y]?.[x] || null); },
+  getGridStatistics: grid => calculateStats(grid),
   /**
    * §13 Auto Tune 的诊断报告（不含网格）。
    *
@@ -8175,6 +8401,8 @@ window.LibmsWorkspaceBridge = {
    * 它服务于两件事：真机探针取证，以及出问题时能回答「这次为什么选了这一套」。
    */
   getAutoTuneReport: () => autoTuneReport,
+  getOptimizationSourceDescriptor: () => state.generationEngineLast === 'v2.5'
+    ? structuredClone(state.smartReport?.optimizationSourceDescriptor || null) : null,
   // 上一次生成的「智能辅助」运行报告：给验收脚本与排障用，不参与任何计算。
   getGenerationReport: () => ({
     engine: state.generationEngineLast || null,
@@ -8182,6 +8410,7 @@ window.LibmsWorkspaceBridge = {
     algorithmEngine: state.algorithmEngineLast || null,
     pindo: state.pindoReport || null,
     bgs: state.bgsReport || null,
+    largeRaster: state.smartReport?.largeRaster || null,
     smartFeatures: state.smartFeatures || null,
     subjectCrop: state.smartReport?.subjectCrop || null,
     autoBackground: state.smartReport?.autoBackground || null,
@@ -8196,7 +8425,8 @@ window.LibmsWorkspaceBridge = {
   getGenerationPaletteColors: () => getGenerationPaletteColors().map(cloneColor),
   getTemplateLockMask: () => structuredClone(window.libmsStore?.get("patternState", "templateLockedMask") || null),
   isCellLocked: (x, y) => window.libmsStore?.get("patternState", "templateLockedMask")?.[y]?.[x] === true,
-  applyTemplateSnapshot({ grid, width, height, templateLockedMask }) {
+  applyTemplateSnapshot({ grid, width, height, templateLockedMask, creativeWorkspace }) {
+    const editable = window.LibmsCreativeWorkspace?.sanitizeCreativeWorkspace(creativeWorkspace);
     if (this.isGenerating()) { setStatus("请先等待生成完成，再操作母版"); return false; }
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
       || !Array.isArray(grid) || grid.length !== height || grid.some(row => !Array.isArray(row) || row.length !== width)) {
@@ -8206,6 +8436,7 @@ window.LibmsWorkspaceBridge = {
     window.libmsStore.patchState("patternState", {
       grid: cloneGrid(grid), width, height, templateLockedMask: structuredClone(templateLockedMask),
     });
+    if (editable) window.libmsStore.patchState("documentState", {creativeWorkspace: editable});
     state.manualEdited = true;
     state.stats = calculateStats(state.grid);
     refreshChartUrl();
@@ -8294,8 +8525,9 @@ window.LibmsWorkspaceBridge = {
     const previewModule = await import("./services/background-preview-service.mjs?v=20261015-stage3");
     const original = await loadOriginalSourceImage(state.sourceDataUrl);
     const sourceEditor = await loadSourceEditor();
-    const processed = sourceEditor.hasSourceTransform(state.sourceTransform)
-      ? sourceEditor.renderSourceTransform(original, state.sourceTransform).toDataURL("image/png")
+    const transform=['v2.5','pindou'].includes(state.generationEngine)?sourceEditor.geometrySourceTransform(state.sourceTransform):state.sourceTransform;
+    const processed = sourceEditor.hasSourceTransform(transform)
+      ? sourceEditor.renderSourceTransform(original, transform).toDataURL("image/png")
       : state.sourceDataUrl;
     const image = processed === state.sourceDataUrl ? original : await loadImage(processed);
     const sourceImageData = imageToImageData(image);
@@ -8342,7 +8574,7 @@ window.LibmsWorkspaceBridge = {
    * 每次调用都会推进 `state.generationRequestId`。所有 await 边界之后都会重新比对，
    * 陈旧请求的结果直接丢弃 —— 这是后续把生成挪进 Web Worker 的前置条件。
    */
-  async generate({ width, height, maxColors, overwriteApproved = false } = {}) {
+  async generate({ width, height, maxColors, overwriteApproved = false, saveGallery = true, isCurrent = null } = {}) {
     state.lastGenerationError = "";
     // ── 单飞检查必须在**推进 requestId 之前** ──────────────────────────
     //
@@ -8365,18 +8597,19 @@ window.LibmsWorkspaceBridge = {
     if (state.isProcessingImage) throw new Error("正在生成，请稍候");
     state.generationRequestId = (Number(state.generationRequestId) || 0) + 1;
     const requestId = state.generationRequestId;
+    isStaleGenerationRequest.lease = typeof isCurrent === "function" ? { requestId, isCurrent } : null;
     const previousLongEdge = Number(state.generationLongEdge) || 0;
     let scopedLongEdge = null;
     if (width != null || height != null) {
-      const explicitWidth = clamp(Math.round(Number(width) || 0), 10, 500);
-      const explicitHeight = clamp(Math.round(Number(height) || 0), 10, 500);
+      const explicitWidth = clamp(Math.round(Number(width) || 0), 10, 5000);
+      const explicitHeight = clamp(Math.round(Number(height) || 0), 10, 5000);
       scopedLongEdge = Math.max(explicitWidth, explicitHeight);
-      syncRangeControls("granularity", scopedLongEdge, 10, 500);
+      syncRangeControls("granularity", scopedLongEdge, 10, 5000);
       state.generationLongEdge = scopedLongEdge;
     }
     if (maxColors != null && els.maxColorsInput) els.maxColorsInput.value = String(maxColors);
     try {
-      const generated = await processImage({ overwriteApproved, requestId, ...(state.generationEngine === "pindou" ? { width, height } : {}) });
+      const generated = await processImage({ overwriteApproved, requestId, saveGallery, ...(state.generationEngine === "pindou" ? { width, height } : {}) });
       // 先看深层留下的「为什么没结果」：取消 / 过期必须原样上抛（带 name），
       // 绝不能被下面的 `!generated` 分支误判成算法失败。
       const outcome = takeExpectedGenerationOutcome();
@@ -8394,6 +8627,7 @@ window.LibmsWorkspaceBridge = {
       return generated ? this.getResult() : null;
     } finally {
       // 一次性覆盖用完就还原。期间用户若自己改过长边（值已经不同）就不动它 ——
+      if (isStaleGenerationRequest.lease?.requestId === requestId) isStaleGenerationRequest.lease = null;
       // 谁的值新听谁的，异步生成回来时不能把用户的最新选择倒回去。
       if (scopedLongEdge != null && Number(state.generationLongEdge) === scopedLongEdge) {
         state.generationLongEdge = previousLongEdge;
@@ -8415,7 +8649,10 @@ window.LibmsWorkspaceBridge = {
   /** 这个错误是不是「预期结局」（取消 / 过期 / 延后）。适配层据此只提示、不报错。 */
   isExpectedGenerationOutcome(error) { return isExpectedGenerationOutcome(error); },
   setGenerationEngine(engine) { state.generationEngine = ["legacy", "pindou"].includes(engine) ? engine : "v2.5"; },
-  setPindouOptions(config) { state.pindouOptions = structuredClone(config || {}); },
+  setPindouOptions(config) {
+    state.pindouOptions = structuredClone(config || {});
+    if(state.generationEngine==='pindou')this.setSourceTransform(sharedSourceAdjustments(state.pindouOptions));
+  },
   getPindouOptions: () => structuredClone(state.pindouOptions || {}),
   // ===== 算法引擎开关（Batch E + F）=====
   // current = 现有链路；bgs = src/algorithms/bgs；
@@ -8547,7 +8784,7 @@ window.LibmsWorkspaceBridge = {
     const ratioApi = window.LibmsGenerationSize;
     const longEdge = ratioApi ? ratioApi.clampLongEdge(value) : null;
     if (longEdge == null) return this.getGenerationSize();
-    syncRangeControls("granularity", longEdge, 10, 500);
+    syncRangeControls("granularity", longEdge, 10, 5000);
     state.generationLongEdge = longEdge;
     return this.getGenerationSize();
   },
@@ -8635,6 +8872,10 @@ window.LibmsWorkspaceBridge = {
     if (state.isProcessingImage || generationWorkerClient?.busy) cancelGeneration("画面调整参数已更新");
     state.sourceTransform = { ...state.sourceTransform, ...patch,
       expand: { ...state.sourceTransform.expand, ...(patch.expand || {}) } };
+    // Explicit edits (including reset to zero) replace the native tone pass,
+    // never stack it on top of an already adjusted source image.
+    if(state.pindouOptions&&['brightness','contrast','saturation','sharpen'].some(key=>Object.hasOwn(patch,key)))
+      state.pindouOptions={...state.pindouOptions,...sharedSourceAdjustments(state.sourceTransform)};
     state.processedSourceDataUrl = "";
     window.dispatchEvent(new CustomEvent("libms:source-transform-changed", { detail: this.getSourceTransform() }));
     return this.getSourceTransform();
@@ -8664,6 +8905,15 @@ window.LibmsWorkspaceBridge = {
     if (els.maxColorsInput) els.maxColorsInput.value = String(value);
     updateMaxColorPresetUi();
   },
+  async applyProcessedImage(blob, name = '本地抠图.png', logicalDimensions = null) {
+    if (!(blob instanceof Blob) || blob.type !== 'image/png') throw new Error('抠图结果无效');
+    state.importApproved = true;
+    state.importMode = 'photo';
+    const applied = await loadFile(new File([blob], name, { type: 'image/png' }), null, logicalDimensions);
+    if (!applied) throw new Error('图片未应用，请检查读取结果或重新尝试');
+    return true;
+  },
+  async applyLocalBackground(blob) { return this.applyProcessedImage(blob); },
   importImage({ overwriteApproved = false } = {}) {
     if (state.manualEdited && !overwriteApproved) return false;
     state.importApproved = overwriteApproved;
@@ -8671,7 +8921,10 @@ window.LibmsWorkspaceBridge = {
   },
   getTileSize: () => getSelectedTileSize(),
   getRenderUrl({ mode, showGrid = false, showCodes = false, zoom = 1, highlightedCode = null } = {}) {
-    if (mode === "original") return state.sourceDataUrl || state.previewUrl;
+    if (mode === "original") {
+      if (!state.sourceDataUrl) ensureChartUrls();
+      return state.sourceDataUrl || state.previewUrl;
+    }
     if (!state.grid.length) return "";
     const screenPolicy = window.LibmsRenderPolicy?.resolveScreenRenderPolicy?.({
       showCodes,
@@ -8709,17 +8962,28 @@ window.LibmsWorkspaceBridge = {
   openEditor: () => openEditor(),
   openMaking: () => openAssemblyPlayer(),
   // ===== 结构级替换（旋转 / 工程恢复共用）：唯一事实源仍是 state.grid =====
-  replaceGridStructure({ grid, width, height } = {}) {
+  replaceGridStructure({ grid, width, height, clearGenerationAlternates = false, allowEmpty = false } = {}) {
     const nextWidth = Math.round(Number(width) || 0);
     const nextHeight = Math.round(Number(height) || 0);
-    if (!Array.isArray(grid) || !grid.length || nextWidth <= 0 || nextHeight <= 0) return false;
+    // Only explicitly opted-in import undo may restore a truly empty document.
+    const emptySnapshot = allowEmpty === true && width === 0 && height === 0 && Array.isArray(grid) && grid.length === 0;
+    if (!emptySnapshot && (!Array.isArray(grid) || !grid.length || nextWidth <= 0 || nextHeight <= 0)) return false;
     if (grid.length !== nextHeight) return false;
     if (grid.some((row) => !Array.isArray(row) || row.length !== nextWidth)) return false;
-    state.grid = grid.map((row) => row.map((color) => (color ? cloneColor(color) : null)));
+    if (clearGenerationAlternates) {
+      state.generationOriginalGrid = null;
+      state.generationOptimizedGrid = null;
+      state.showingOptimizedGrid = true;
+      state.editorGrid = [];
+      state.patternAdjustBase = null;
+      state.gridAlignBase = null;
+    }
+    state.grid = globalThis.window?.LibmsCompactGrid?.isCompactGrid(grid) ? window.LibmsCompactGrid.cloneCompactGrid(grid) : grid.map(row=>row.map(color=>color?cloneColor(color):null));
     state.width = nextWidth;
     state.height = nextHeight;
     state.stats = calculateStats(state.grid);
     state.manualEdited = true;
+    if (isAbsoluteSourceSize() && !emptySnapshot) applySourceDimensions({...state.sourceDimensions,width:nextWidth,height:nextHeight});
     refreshChartUrl();
     updateResultUi();
     window.dispatchEvent(new CustomEvent("libms:grid-edited", { detail: this.getResult() }));
@@ -8759,11 +9023,25 @@ window.LibmsWorkspaceBridge = {
     setStatus(`已导出用量清单 · ${state.stats.length} 色 / ${formatCount(total)} 颗`);
     return true;
   },
+  getCreativeWorkspace() {
+    return window.libmsStore?.get("documentState", "creativeWorkspace") || window.LibmsCreativeWorkspace.EMPTY_CREATIVE_WORKSPACE;
+  },
+  setCreativeWorkspace(value) {
+    const next = window.LibmsCreativeWorkspace.sanitizeCreativeWorkspace(value);
+    window.libmsStore.batch(() => {
+      window.libmsStore.patchState("documentState", { creativeWorkspace: next });
+      window.libmsStore.patchState("statusState", { dirty: true });
+    });
+    return next;
+  },
   buildProjectJson() {
     if (!state.grid.length) throw new Error("请先生成图纸");
+    if (!window.LibmsProjectImages && (state.sourceDataUrl || window.libmsStore?.get("referenceState", "url"))) {
+      throw new Error("参考图保存模块尚未加载，请稍后重试");
+    }
     return {
       format: "libms-project",
-      version: 1,
+      version: globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid) ? 2 : 1,
       savedAt: new Date().toISOString(),
       projectName: getSchemeName() || state.sourceName.replace(/\.[^.]+$/, "") || "未命名作品",
       ...(globalThis.window?.libmsStore?.get?.("documentState", "creator") ? { metadata: { creator: globalThis.window.libmsStore.get("documentState", "creator") } } : {}),
@@ -8771,10 +9049,14 @@ window.LibmsWorkspaceBridge = {
       palette: { key: getCurrentPaletteKey(), label: getCurrentPaletteLabel(), maxColors: Number(els.maxColorsInput?.value || 0) },
       stats: { usedColors: state.stats.length, totalBeads: state.stats.reduce((sum, item) => sum + item.count, 0) },
       colors: state.stats.map((item) => ({ code: item.code, ...(item.paletteId ? { paletteId: item.paletteId } : {}), name: item.name || "", hex: item.hex || hexFromRgb(item.rgb), rgb: [...item.rgb] })),
-      grid: state.grid.map((row) => row.map((color) => (color ? color.code : null))),
-      ...(state.grid.some((row) => row.some((color) => color?.paletteId)) ? { gridPaletteIds: state.grid.map((row) => row.map((color) => color?.paletteId || null)) } : {}),
+      ...(globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid)
+        ? {compactGrid: window.LibmsCompactValues.encodeCompactValue(state.grid,{json:true})}
+        : {grid: state.grid.map((row) => row.map((color) => (color ? color.code : null)))}),
+      ...(!globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid) && state.grid.some((row) => row.some((color) => color?.paletteId)) ? { gridPaletteIds: state.grid.map((row) => row.map((color) => color?.paletteId || null)) } : {}),
+      ...(window.LibmsCreativeWorkspace ? { creativeWorkspace: window.LibmsCreativeWorkspace.encodeCreativeWorkspace(window.libmsStore?.get("documentState", "creativeWorkspace")) } : {}),
+      ...(window.LibmsProjectImages ? { images: window.LibmsProjectImages.encodeProjectImages(window.libmsStore.getState()) } : {}),
       textObjects: JSON.parse(JSON.stringify(globalThis.window?.libmsStore?.get?.("editorState", "textLayers") || [])),
-      ...(globalThis.window?.libmsStore?.get?.("patternState", "templateLockedMask") ? {
+      ...(globalThis.window?.libmsStore?.get?.("patternState", "templateLockedMask")?.some(row => row.some(value => value === true)) ? {
         templateLockedMask: JSON.parse(JSON.stringify(globalThis.window.libmsStore.get("patternState", "templateLockedMask"))),
       } : {}),
     };
@@ -8787,7 +9069,7 @@ window.LibmsWorkspaceBridge = {
     setStatus("已保存工程文件");
     return payload;
   },
-  loadProjectJson(source) {
+  loadProjectJson(source, filename = "") {
     let payload = source;
     if (typeof source === "string") {
       try { payload = JSON.parse(source); } catch { throw new Error("工程文件不是合法 JSON"); }
@@ -8806,7 +9088,7 @@ window.LibmsWorkspaceBridge = {
       }));
       payload = {
         format: "libms-project", version: 1,
-        projectName: payload.name || payload.sourceName || "导入工程",
+        projectName: payload.name || payload.sourceName || "",
         metadata: payload.metadata,
         canvas: { width: legacyGrid[0].length, height: legacyGrid.length },
         palette: { key: paletteKey, maxColors: payload.settings?.colorLimit },
@@ -8817,10 +9099,16 @@ window.LibmsWorkspaceBridge = {
       };
     }
     if (payload.format !== "libms-project") throw new Error("不是里白造物工程文件");
-    if (Number(payload.version) > 1) throw new Error(`工程文件版本 ${payload.version} 高于当前支持的 1`);
+    if (Number(payload.version) > 2) throw new Error(`工程文件版本 ${payload.version} 高于当前支持的 2`);
     const width = Math.round(Number(payload.canvas?.width) || 0);
     const height = Math.round(Number(payload.canvas?.height) || 0);
-    if (!width || !height || !Array.isArray(payload.grid) || payload.grid.length !== height) {
+    if (payload.creativeWorkspace && !window.LibmsCreativeWorkspace) throw new Error("可编辑作品模块尚未加载");
+    const creativeWorkspace = window.LibmsCreativeWorkspace?.sanitizeCreativeWorkspace(payload.creativeWorkspace) ?? {version:1,paths:[],effects:[],tiles:[],tileInstances:[],rampPreferences:null};
+    if (payload.images && !window.LibmsProjectImages) throw new Error("参考图恢复模块尚未加载，请稍后重试");
+    // Validate all embedded images and alignment before replacing any document state.
+    const projectImages = window.LibmsProjectImages?.decodeProjectImages(payload.images) ?? null;
+    const compactImported = payload.compactGrid ? window.LibmsCompactValues.decodeCompactValue(payload.compactGrid) : null;
+    if (!width || !height || (compactImported ? (!window.LibmsCompactGrid.isCompactGrid(compactImported) || compactImported.length !== height || compactImported[0]?.length !== width) : (!Array.isArray(payload.grid) || payload.grid.length !== height))) {
       throw new Error("工程文件缺少可用的画布尺寸或矩阵");
     }
     // 有品牌身份的颜色按存档恢复；旧工程仍优先按当前色卡解析色号。
@@ -8833,29 +9121,61 @@ window.LibmsWorkspaceBridge = {
       const found = saved?.paletteId ? saved : active.get(key) || saved;
       return found ? cloneColor(found) : null;
     };
-    const grid = payload.grid.map((row, rowIndex) => {
+    let largeImported=null;
+    if(!compactImported&&width*height>1_000_000){
+      const indices=new Int32Array(width*height).fill(-1),palette=[],cache=new Map();
+      for(let y=0;y<height;y++){const row=payload.grid[y];if(!Array.isArray(row)||row.length!==width)throw new Error('工程文件矩阵宽高与画布尺寸不一致');
+        for(let x=0;x<width;x++){const code=row[x];if(code==null)continue;const id=payload.gridPaletteIds?.[y]?.[x],key=String(id||code).toUpperCase();let index=cache.get(key);
+          if(index===undefined){const color=resolve(code,id);index=color?palette.length:-1;if(color)palette.push(color);cache.set(key,index);}indices[y*width+x]=index;
+        }
+      }
+      largeImported=window.LibmsCompactGrid.createCompactGrid({width,height,indices,palette,copy:false});
+    }
+    const grid = compactImported || largeImported || payload.grid.map((row, rowIndex) => {
       if (!Array.isArray(row) || row.length !== width) throw new Error("工程文件矩阵宽高与画布尺寸不一致");
       return row.map((code, columnIndex) => resolve(code, payload.gridPaletteIds?.[rowIndex]?.[columnIndex]));
     });
-    const templateLockedMask = payload.templateLockedMask ?? null;
-    if (templateLockedMask !== null && (!Array.isArray(templateLockedMask) || templateLockedMask.length !== height
-      || templateLockedMask.some(row => !Array.isArray(row) || row.length !== width || row.some(value => typeof value !== "boolean")))) {
-      throw new Error("工程文件的母版锁定区域无效，未替换当前作品");
+    let templateLockedMask = payload.templateLockedMask ?? null;
+    if (templateLockedMask !== null) {
+      if (!Array.isArray(templateLockedMask) || templateLockedMask.some(row => !Array.isArray(row) || row.some(value => typeof value !== 'boolean'))) {
+        throw new Error("工程文件的母版锁定区域无效，未替换当前作品");
+      }
+      // Older resizes left an obsolete all-false mask behind. It carries no
+      // locked cells, so canonicalize it without moving or dropping real locks.
+      if (!templateLockedMask.some(row => row.some(Boolean))) templateLockedMask = null;
+      else if (templateLockedMask.length !== height || templateLockedMask.some(row => row.length !== width)) {
+        throw new Error("工程文件的母版锁定区域无效，未替换当前作品");
+      }
     }
-    // 工程存档只包含图纸矩阵，不包含原始图片。清掉上一项目的源图，避免工作台仍在
-    // 「原图」视图时显示旧图片，而 Navigator 已经显示刚载入的新图纸。
+    // Clear the previous source before grid replacement; validated embedded images
+    // are restored below. Legacy projects have no image and must not inherit one.
     state.sourceDataUrl = "";
     state.processedSourceDataUrl = "";
     state.sourceNaturalWidth = 0;
     state.sourceNaturalHeight = 0;
-    state.sourceName = String(payload.projectName || "导入工程");
+    const importedName = String(payload.projectName || "").trim()
+      || String(filename).replace(/\.[^.]+$/, "").trim() || "导入工程";
+    state.sourceName = importedName;
     // Opening a project is intentional document replacement, not an ordinary pixel edit.
     if (globalThis.window?.libmsStore) globalThis.window.libmsStore.patchState("patternState", {
       grid, width, height, templateLockedMask: JSON.parse(JSON.stringify(templateLockedMask)),
     });
     if (!this.replaceGridStructure({ grid, width, height })) throw new Error("工程文件无法载入当前画布");
-    globalThis.window?.libmsStore?.patchState?.("documentState", { creator: typeof payload.metadata?.creator === "string" ? payload.metadata.creator.trim() : "" });
+    globalThis.window?.libmsStore?.patchState?.("documentState", { name: importedName, creator: typeof payload.metadata?.creator === "string" ? payload.metadata.creator.trim() : "", creativeWorkspace });
+    if (els.schemeNameInput) els.schemeNameInput.value = importedName;
     globalThis.window?.libmsStore?.patchState?.("editorState", { textLayers: JSON.parse(JSON.stringify(Array.isArray(payload.textObjects) ? payload.textObjects : [])), activeTextLayerId: null });
+    if (projectImages) {
+      state.sourceDataUrl = projectImages.source.dataUrl;
+      state.processedSourceDataUrl = projectImages.source.processedDataUrl;
+      state.sourceNaturalWidth = projectImages.source.naturalWidth;
+      state.sourceNaturalHeight = projectImages.source.naturalHeight;
+      state.sourceSafetyChecked = false;
+      state.sourceTransform = projectImages.sourceTransform;
+      if (projectImages.source.dataUrl && projectImages.source.name) state.sourceName = projectImages.source.name;
+      globalThis.window?.libmsStore?.patchState?.("referenceState", projectImages.reference);
+    } else {
+      globalThis.window?.libmsStore?.patchState?.("referenceState", {url:"",useSource:false,visible:false,adjusting:false});
+    }
     // 结构化工程里的 canvas.width/height 是**绝对权威**：文件说 222×295，那就是 222×295。
     // 不经过 generationLongEdge、不经过裁剪比例、不经过像素倍数，也不接受 104 默认值。
     // 放在 replaceGridStructure 成功之后：只有矩阵真的载入了，这个尺寸才成立。
@@ -8869,7 +9189,9 @@ window.LibmsWorkspaceBridge = {
     if (payload.palette?.maxColors != null && els.maxColorsInput) els.maxColorsInput.value = String(payload.palette.maxColors);
     return this.getResult();
   },
-  getChecks: () => ({ validation: state.grid.length ? window.LibmsRegionAwareQuantizer?.validateFinalPattern?.(state.grid, state.paletteBudget?.effective || 291) : null,
+  getChecks: () => ({ validation: globalThis.window?.LibmsCompactGrid?.isCompactGrid(state.grid)
+    ? {valid:!state.paletteBudget?.effective||state.stats.length<=state.paletteBudget.effective,actualColors:state.stats.length,maxColors:state.paletteBudget?.effective||null}
+    : state.grid.length ? window.LibmsRegionAwareQuantizer?.validateFinalPattern?.(state.grid, state.paletteBudget?.effective || 291) : null,
     structural: state.structuralTransitionReport?.metrics || null }),
 };
 
@@ -9139,3 +9461,14 @@ function bindExportSettingsOnce() {
 // 页面加载即绑定一次（defer 保证 DOM ready）；不可放在 openExportSettingsModal 内惰性绑定，
 // 否则首次点击入口按钮时监听器尚不存在，弹窗打不开。
 bindExportSettingsOnce();
+
+
+// Start local checks while the file picker is open, before any image is selected.
+for (const node of [els.fileInput, els.uploadZone]) {
+  node?.addEventListener("pointerdown", () => { void loadLocalSafetyModel(); void prepareWorkspaceModules().catch(()=>{}); }, {once:true});
+  node?.addEventListener("focusin", () => { void loadLocalSafetyModel(); void prepareWorkspaceModules().catch(()=>{}); }, {once:true});
+}
+
+if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined") {
+  setTimeout(() => { void loadLocalSafetyModel(); }, 100);
+}

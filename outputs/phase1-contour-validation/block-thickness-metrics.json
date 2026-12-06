@@ -1,0 +1,210 @@
+{
+  "140": {
+    "chin": {
+      "referenceCells": 91,
+      "exactDarkRecall": 0.319,
+      "oneCellToleranceRecall": 0.495,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 45
+      }
+    },
+    "mouth": {
+      "referenceCells": 31,
+      "exactDarkRecall": 0.29,
+      "oneCellToleranceRecall": 0.387,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 12
+      }
+    }
+  },
+  "177": {
+    "chin": {
+      "referenceCells": 127,
+      "exactDarkRecall": 0.402,
+      "oneCellToleranceRecall": 0.709,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 90
+      }
+    },
+    "mouth": {
+      "referenceCells": 41,
+      "exactDarkRecall": 0.415,
+      "oneCellToleranceRecall": 0.537,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 22
+      }
+    }
+  },
+  "213": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.561,
+      "oneCellToleranceRecall": 0.856,
+      "singleCellWidthFraction": 0.882,
+      "widths": {
+        "1": 105,
+        "2": 14
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.644,
+      "oneCellToleranceRecall": 0.911,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 41
+      }
+    }
+  },
+  "266": {
+    "chin": {
+      "referenceCells": 178,
+      "exactDarkRecall": 0.612,
+      "oneCellToleranceRecall": 0.843,
+      "singleCellWidthFraction": 0.74,
+      "widths": {
+        "1": 111,
+        "2": 39
+      }
+    },
+    "mouth": {
+      "referenceCells": 55,
+      "exactDarkRecall": 0.673,
+      "oneCellToleranceRecall": 0.891,
+      "singleCellWidthFraction": 0.878,
+      "widths": {
+        "1": 43,
+        "2": 6
+      }
+    }
+  },
+  "332": {
+    "chin": {
+      "referenceCells": 208,
+      "exactDarkRecall": 0.678,
+      "oneCellToleranceRecall": 0.837,
+      "singleCellWidthFraction": 0.621,
+      "widths": {
+        "1": 108,
+        "2": 66
+      }
+    },
+    "mouth": {
+      "referenceCells": 64,
+      "exactDarkRecall": 0.859,
+      "oneCellToleranceRecall": 0.969,
+      "singleCellWidthFraction": 0.774,
+      "widths": {
+        "1": 48,
+        "2": 14
+      }
+    }
+  },
+  "213-contour": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.683,
+      "oneCellToleranceRecall": 0.95,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 132
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.733,
+      "oneCellToleranceRecall": 0.956,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 43
+      }
+    }
+  },
+  "213-nearest": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.54,
+      "oneCellToleranceRecall": 0.842,
+      "singleCellWidthFraction": 0.949,
+      "widths": {
+        "1": 111,
+        "2": 6
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.711,
+      "oneCellToleranceRecall": 0.978,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 44
+      }
+    }
+  },
+  "213-dominant": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.691,
+      "oneCellToleranceRecall": 0.95,
+      "singleCellWidthFraction": 0.909,
+      "widths": {
+        "1": 120,
+        "2": 12
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.644,
+      "oneCellToleranceRecall": 0.867,
+      "singleCellWidthFraction": 0.923,
+      "widths": {
+        "1": 36,
+        "2": 3
+      }
+    }
+  },
+  "213-edge": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.511,
+      "oneCellToleranceRecall": 0.813,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 113
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.667,
+      "oneCellToleranceRecall": 0.867,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 39
+      }
+    }
+  },
+  "213-area": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.245,
+      "oneCellToleranceRecall": 0.345,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 48
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.711,
+      "oneCellToleranceRecall": 0.978,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 44
+      }
+    }
+  }
+}

@@ -13,12 +13,14 @@
  * 纯计算，无 DOM，可在 Worker / node --test 里直接调用。
  */
 
+import { GENERATION_LONG_EDGE_MAX, GENERATION_MAX_CELLS } from './generation-size.mjs?v=20261111-large-grid-1';
+
 export const GENERATION_CONTRACT_VERSION = 1;
 
 export const GENERATION_REQUEST_KIND = "generate";
 
 export const GENERATION_SIZE_MIN = 10;
-export const GENERATION_SIZE_MAX = 500;
+export const GENERATION_SIZE_MAX = GENERATION_LONG_EDGE_MAX;
 
 const isFiniteNumber = (value) => Number.isFinite(Number(value));
 
@@ -126,6 +128,7 @@ export function validateGenerationRequest(request) {
       throw new RangeError(`GenerationRequest.size.${key} 超出 ${GENERATION_SIZE_MIN}–${GENERATION_SIZE_MAX}：${value}`);
     }
   }
+  if (Number(size.width) * Number(size.height) > GENERATION_MAX_CELLS) throw new RangeError('图纸最多支持 25,000,000 格，请减小尺寸');
 
   if (typeof request.mode !== "string" || !request.mode) throw new TypeError("GenerationRequest.mode 必须是非空字符串");
   if (!Array.isArray(request.palette) || !request.palette.length) throw new TypeError("GenerationRequest.palette 不能为空");

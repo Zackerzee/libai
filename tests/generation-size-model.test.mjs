@@ -101,7 +101,7 @@ test("尺寸：longEdgeOf 取长边并夹紧", () => {
   assert.equal(longEdgeOf(104, 78), 104);
   assert.equal(longEdgeOf(78, 104), 104);
   assert.equal(longEdgeOf(1, 1), GENERATION_LONG_EDGE_MIN);
-  assert.equal(longEdgeOf(900, 900), GENERATION_LONG_EDGE_MAX);
+  assert.equal(longEdgeOf(900, 900), 900);
   for (const [w, h] of [[0, 10], [10, 0], [NaN, 10], [10, undefined]]) {
     assert.equal(longEdgeOf(w, h), null, `(${String(w)},${String(h)}) 必须 null`);
   }
@@ -126,7 +126,7 @@ test("尺寸：stepLongEdge 步进并夹紧（滚轮 / 方向键共用）", () =
   assert.equal(stepLongEdge(104, 10), 114);
   assert.equal(stepLongEdge(104, -10), 94);
   assert.equal(stepLongEdge(10, -1), GENERATION_LONG_EDGE_MIN);
-  assert.equal(stepLongEdge(500, 1), GENERATION_LONG_EDGE_MAX);
+  assert.equal(stepLongEdge(GENERATION_LONG_EDGE_MAX, 1), GENERATION_LONG_EDGE_MAX);
   // 非法步长当 0 处理，不产生 NaN
   assert.equal(stepLongEdge(104, NaN), 104);
   assert.equal(stepLongEdge(104, undefined), 104);

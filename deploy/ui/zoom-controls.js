@@ -30,6 +30,7 @@ export class ZoomControls {
     // 下限随适屏比例走，每次交互都得重新问一次，所以用 getter。
     floor = MIN_ZOOM * 100,
     value = 100,
+    compact = false,
     onChange = () => {},
     onFit = () => {}
   }) {
@@ -42,6 +43,7 @@ export class ZoomControls {
     this.max = max;
     this.floor = floor;
     this.value = value;
+    this.compact = compact;
 
     this.onChange = onChange;
     this.onFit = onFit;
@@ -56,6 +58,10 @@ export class ZoomControls {
   }
 
   render() {
+    if(this.compact){
+      this.root.innerHTML=`<div class="sl-zoom-controls sl-zoom-compact"><button type="button" class="sl-zoom-value" data-role="zoom-value" aria-label="图纸缩放百分比，可用鼠标滚轮调整" title="滚轮调整缩放">${Math.round(this.value)}%</button><button type="button" data-action="fit" class="sl-zoom-fit" aria-label="适应窗口">适应</button></div>`;
+      return;
+    }
     this.root.innerHTML = `
       <div class="sl-zoom-controls">
 
@@ -134,11 +140,16 @@ export class ZoomControls {
     // 线性刻度下 2%–100% 只占轨道前 12%，低倍段挤成一团点不准。
     this.root
       .querySelector('[data-role="zoom-slider"]')
-      .addEventListener("input", event => {
+      ?.addEventListener("input", event => {
         this.setZoom(
           sliderToZoom(Number(event.target.value), this.currentFloor() / 100) * 100
         );
       });
+    if(this.compact)this.root.addEventListener('wheel',event=>{
+      if(!event.target.closest('[data-role="zoom-value"]')||!Number.isFinite(event.deltaY)||event.deltaY===0)return;
+      event.preventDefault();event.stopPropagation();
+      this.setZoom(stepFrom(this.value,event.deltaY<0?1:-1,this.currentFloor()));
+    },{passive:false});
   }
 
   setZoom(value, emit = true) {
@@ -151,9 +162,8 @@ export class ZoomControls {
       '[data-role="zoom-value"]'
     ).textContent = `${Math.round(this.value)}%`;
 
-    this.root.querySelector(
-      '[data-role="zoom-slider"]'
-    ).value = zoomToSlider(this.value / 100, this.currentFloor() / 100);
+    const slider=this.root.querySelector('[data-role="zoom-slider"]');
+    if(slider)slider.value = zoomToSlider(this.value / 100, this.currentFloor() / 100);
 
     if (emit) {
       this.onChange(this.value);

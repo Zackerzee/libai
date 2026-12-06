@@ -8,6 +8,7 @@ export const GRID_TOOLS = [
   { id: "brush", label: "画笔", shortcut: "B" },
   { id: "eraser", label: "擦除", shortcut: "E" },
   { id: "fill", label: "填色", shortcut: "G" },
+  { id: "path", label: "路径", shortcut: "P" },
   { id: "line", label: "直线", shortcut: "L" },
   { id: "rect", label: "矩形", shortcut: "R" },
   { id: "ellipse", label: "圆形", shortcut: "C" },
@@ -59,7 +60,8 @@ export const SHORTCUT_HELP = [
   },
   { title: "剪贴板", items: [["⌘/Ctrl + C", "复制选区"], ["⌘/Ctrl + X", "剪切选区"], ["⌘/Ctrl + V", "粘贴到选区左上角"]] },
   { title: "形状", items: [["拖动", "从起点拖到终点绘制"], ["Shift", "约束为正方形 / 正圆 / 水平垂直直线"], ["实心开关", "描边与实心互相切换"]] },
-  { title: "视图与历史", items: [["⌘/Ctrl + Z", "撤销"], ["⌘/Ctrl + ⇧ + Z", "重做"], ["空格 + 拖动", "平移画布"], ["滚轮", "以光标为中心缩放"], ["0", "适应窗口"], ["1", "实际大小"]] },
+  { title: "路径", items: [["单击空白处", "添加端点"], ["单击线段", "插入节点"], ["拖动圆点", "调整线段的弧度"], ["拖动方点", "移动节点"], ["Enter", "确认落格"], ["Delete", "删除选中点"], ["Esc", "取消路径"]] },
+  { title: "视图与历史", items: [["⌘/Ctrl + Z", "撤销"], ["⌘/Ctrl + ⇧ + Z", "重做"], ["按住空格", "原图对照"], ["按住鼠标中键拖动", "平移画布"], ["滚轮", "以光标为中心缩放"], ["0", "适应窗口"], ["1", "实际大小"]] },
 ];
 
 const svg = (body) => `<svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -76,6 +78,7 @@ const icons = {
   brush: svg('<path d="m5 22 15-15 5 5-15 15H5v-5Z"/><path d="m18 9 5 5M5 27l5-5"/>'),
   eraser: svg('<path d="m4 20 14-14 10 10-11 11H9L4 22v-2Z"/><path d="m11 13 10 10M17 27h11"/>'),
   fill: svg('<path d="m7 13 9-9 11 11-10 10L7 15v-2Z"/><path d="M4 15h24M8 26h18"/>'),
+  path: svg('<path d="M6 24c8 0 12-16 20-16"/><path d="M6 15v9h9m2-16h9v9"/><circle cx="6" cy="24" r="2" fill="currentColor"/><circle cx="26" cy="8" r="2" fill="currentColor"/>'),
   line: svg('<path d="M6 26 26 6"/><circle cx="6" cy="26" r="2.4" fill="currentColor" stroke="none"/><circle cx="26" cy="6" r="2.4" fill="currentColor" stroke="none"/>'),
   rect: svg('<rect x="4.5" y="7.5" width="23" height="17" rx="1"/>'),
   ellipse: svg('<ellipse cx="16" cy="16" rx="12" ry="9.5"/>'),
@@ -91,6 +94,7 @@ const icons = {
   redo: svg('<path d="m19 8 8 7-8 7"/><path d="M27 15H14C7 15 4 19 4 25"/>'),
   help: svg('<circle cx="16" cy="16" r="12"/><path d="M12.5 12.6a3.6 3.6 0 1 1 4.4 3.5c-.9.3-1.4 1-1.4 1.9v.6"/><circle cx="15.5" cy="23" r="1.3" fill="currentColor" stroke="none"/>'),
 };
+export const PATH_TOOL_ICON = icons.path;
 const primaryIds = PRIMARY_ORDER;
 // Keep each supplied SVG's own fill/stroke semantics; never rewrap as an outline.
 Object.assign(icons, Object.fromEntries(Object.entries({brush:'pencil',eyedropper:'dropper',eraser:'eraser',fill:'fill',line:'line',rect:'rect',ellipse:'ellipse',text:'text',qr:'qr',region:'marquee',lasso:'lasso','closed-lasso':'lasso','selection-move':'moveT','reference-eyedropper':'dropper',wand:'wand',pan:'selmove',undo:'undo',redo:'redo',mirror:'mirror',more:'dots'}).map(([tool,name])=>[tool,v3Icon(name)])));
@@ -237,7 +241,7 @@ export class GridEditorToolbar {
         ["填色", "四方向连续同色区域一次填满"],
         ["直线 / 矩形 / 圆形", "从起点拖到终点；圆形按外接框绘制"],
         ["框选 / 魔棒", "框选为矩形区域；魔棒按色差容差自动圈选连续区域，Shift 叠加、Alt 减掉"],
-        ["涂选 · Q", "按住鼠标扫过豆格立即选中，可多次叠加；只选扫过的格子，不填满圈内；Esc 取消本次涂选"],
+        ["涂选，Q", "按住鼠标扫过豆格立即选中，可多次叠加；只选扫过的格子，不填满圈内；Esc 取消本次涂选"],
         ["同色 / 连通", "同色 = 全图同色号；连通 = 只选相邻的同色块"],
         ["取色 / 原图取色", "取色取自当前图纸；原图取色取自中央原图"],
         ["文字", "点击「添加文字」创建对象；在画布上点击已有文字可选中和拖动。上方调整内容与样式，点「向下合并」才写进图纸；添加、修改和删除均可撤销"],

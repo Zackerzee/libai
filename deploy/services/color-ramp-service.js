@@ -36,14 +36,54 @@ function pickLevels(list, count) {
   return list.slice(0, count).sort((a, b) => a.lightness - b.lightness || a.score - b.score || a.order - b.order);
 }
 
-export function buildRamp(palette, basePaletteId, { size = 5, cache = null } = {}) {
+const boundedPreference = (value, fallback, low, high) => {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? Math.max(low, Math.min(high, numeric)) : fallback;
+};
+
+function preferredLevels(metrics, base, direction, count, preference = {}) {
+  // Preferences target perceptual LCh coordinates; every output is a real palette entry.
+  const hueShift = boundedPreference(preference.hueShift, 0, -180, 180);
+  const saturation = boundedPreference(preference.saturation, 0, -100, 100);
+  const lightness = boundedPreference(preference.lightness, 12, 1, 50);
+  const strength = boundedPreference(preference.strength, 1, 0, 4);
+  const levels = [];
+  let previous = base;
+  for (let step = 1; step <= count; step += 1) {
+    const amount = step * strength;
+    const targetLightness = Math.max(0, Math.min(100, base.lightness + direction * lightness * amount));
+    const chroma = Math.max(0, base.chroma + saturation * amount);
+    const hue = (base.hue + hueShift * amount) * Math.PI / 180;
+    const target = [targetLightness, chroma * Math.cos(hue), chroma * Math.sin(hue)];
+    let best = null;
+    let bestDistance = Infinity;
+    for (const entry of metrics.values()) {
+      if (direction * (entry.lightness - previous.lightness) <= 0) continue;
+      const distance = deltaE2000(target, entry.lab);
+      if (distance < bestDistance) {
+        best = entry;
+        bestDistance = distance;
+      }
+    }
+    if (!best) break;
+    levels.push(best);
+    previous = best;
+  }
+  return levels;
+}
+
+export function buildRamp(palette, basePaletteId, { size = 5, cache = null, preferences = null } = {}) {
   const metrics = cache || createPaletteMetricCache(palette);
   const base = metrics.get(basePaletteId);
   if (!base) return [];
   const requested = [3, 5, 7].includes(Number(size)) ? Number(size) : 5;
   const half = Math.floor(requested / 2);
-  const darker = pickLevels(candidates(metrics, base, -1), half);
-  const lighter = pickLevels(candidates(metrics, base, 1), half);
+  const darker = preferences
+    ? preferredLevels(metrics, base, -1, half, preferences.dark)
+    : pickLevels(candidates(metrics, base, -1), half);
+  const lighter = preferences
+    ? preferredLevels(metrics, base, 1, half, preferences.light)
+    : pickLevels(candidates(metrics, base, 1), half);
   return [...darker, base, ...lighter]
     .sort((a, b) => a.lightness - b.lightness || a.order - b.order)
     .map((entry) => ({ ...entry.color, paletteId: entry.paletteId, lightness: entry.lightness }));

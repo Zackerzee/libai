@@ -1,3 +1,5 @@
+import {createCompactGrid} from '../services/compact-grid.mjs';
+import {encodeCompactValue} from '../services/compact-value-codec.mjs';
 /**
  * Pixler 项目文件（.pixler）导入适配器。
  *
@@ -29,10 +31,10 @@ const SUPPORTED_CODEC_VERSIONS = new Set([1]);
 const SUPPORTED_INDEX_WIDTHS = new Set([1, 2, 4]);
 
 const LIMITS = {
-  fileBytes: 64 * 1024 * 1024,
+  fileBytes: 256 * 1024 * 1024,
   entries: 64,
-  cells: 4_000_000,
-  entryBytes: 32 * 1024 * 1024,
+  cells: 25_000_000,
+  entryBytes: 256 * 1024 * 1024,
 };
 
 // ===== 色彩管线：sRGB -> CIELAB(D65) -> CIEDE2000 =====
@@ -353,27 +355,15 @@ export async function importPixlerProject(source, options = {}) {
     if (!resolved.has(code)) resolved.set(code, colorByCode.get(code) || null);
   }
 
-  const grid = [];
-  let unresolved = 0;
-  for (let row = 0; row < pattern.rows; row += 1) {
-    const line = new Array(pattern.columns);
-    for (let col = 0; col < pattern.columns; col += 1) {
-      const index = pattern.cells[row * pattern.columns + col];
-      const [r, g, b, a] = pattern.palette[index];
-      if (a === 0) { line[col] = null; continue; }
-      const code = codes[index];
-      if (!code) { unresolved += 1; line[col] = null; continue; }
-      line[col] = code;
-    }
-    grid.push(line);
-  }
-
-  const usedCodes = new Map();
-  for (const row of grid) {
-    for (const code of row) {
-      if (!code) continue;
-      usedCodes.set(code, (usedCodes.get(code) || 0) + 1);
-    }
+  const grid = [],usedCodes = new Map();let unresolved=0,compactImport=null;
+  if(pattern.cellCount>1_000_000){
+    const palette=[],byCode=new Map(),mapping=new Int32Array(pattern.palette.length).fill(-1);
+    for(let i=0;i<pattern.palette.length;i++){if(!pattern.palette[i][3]||!codes[i])continue;const id=codes[i],bead=colorByCode.get(id);if(!byCode.has(id)){byCode.set(id,palette.length);palette.push({code:bead?.code||id,...(bead?.paletteId?{paletteId:bead.paletteId}:{}),name:bead?.name||id,rgb:bead?.rgb||[0,0,0],hex:bead?.hex||fallbackHex(bead?.rgb||[0,0,0])});}mapping[i]=byCode.get(id);}
+    const indices=pattern.cells;
+    for(let p=0;p<indices.length;p++){const original=indices[p],id=codes[original];if(!pattern.palette[original][3])indices[p]=-1;else if(!id){indices[p]=-1;unresolved++;}else{indices[p]=mapping[original];usedCodes.set(id,(usedCodes.get(id)||0)+1);}}
+    compactImport=createCompactGrid({width:pattern.columns,height:pattern.rows,indices,palette,copy:false});
+  }else{
+    for(let row=0;row<pattern.rows;row++){const line=new Array(pattern.columns);for(let col=0;col<pattern.columns;col++){const index=pattern.cells[row*pattern.columns+col];if(!pattern.palette[index][3]){line[col]=null;continue;}const id=codes[index];if(!id){unresolved++;line[col]=null;continue;}line[col]=id;usedCodes.set(id,(usedCodes.get(id)||0)+1);}grid.push(line);}
   }
   const colors = [...usedCodes.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -388,7 +378,7 @@ export async function importPixlerProject(source, options = {}) {
 
   const project = {
     format: "libms-project",
-    version: 1,
+    version: compactImport?2:1,
     savedAt: new Date().toISOString(),
     projectName: String(title).slice(0, 60),
     canvas: { width: pattern.columns, height: pattern.rows },
@@ -401,8 +391,8 @@ export async function importPixlerProject(source, options = {}) {
     },
     stats: { usedColors: colors.length, totalBeads: [...usedCodes.values()].reduce((sum, n) => sum + n, 0) },
     colors: colors.map(({ count, ...rest }) => rest),
-    grid: grid.map((row) => row.map((id) => id ? colorByCode.get(id)?.code || id : null)),
-    ...(beads.some((bead) => bead.paletteId) ? { gridPaletteIds: grid.map((row) => row.map((id) => id ? colorByCode.get(id)?.paletteId || null : null)) } : {}),
+    ...(compactImport?{compactGrid:encodeCompactValue(compactImport,{json:true})}:{grid:grid.map((row) => row.map((id) => id ? colorByCode.get(id)?.code || id : null))}),
+    ...(!compactImport&&beads.some((bead) => bead.paletteId) ? { gridPaletteIds: grid.map((row) => row.map((id) => id ? colorByCode.get(id)?.paletteId || null : null)) } : {}),
   };
 
   const hashMatches = Boolean(

@@ -1,3 +1,5 @@
+import {isCompactGrid,cloneCompactGrid} from './compact-grid.mjs';
+import {cloneCompactValue,encodeCompactValue,decodeCompactValue} from './compact-value-codec.mjs';
 /**
  * Local crash-recovery drafts for LIBMS Studio.
  *
@@ -12,10 +14,7 @@ export const AUTO_DRAFT_STORAGE_KEY = "current-project";
 const DEFAULT_DB_NAME = "libms-studio";
 const DEFAULT_STORE_NAME = "auto-drafts";
 
-const clone = (value) => {
-  if (typeof structuredClone === "function") return structuredClone(value);
-  return JSON.parse(JSON.stringify(value));
-};
+const clone = cloneCompactValue;
 
 const positiveInteger = (value) => {
   const number = Math.round(Number(value));
@@ -49,7 +48,7 @@ export function createAutoDraftRecord(project, { now = Date.now } = {}) {
     throw new TypeError("草稿画布尺寸或矩阵无效");
   }
   const templateLockedMask = copyTemplateLockedMask(project.templateLockedMask, width, height);
-  const grid = sourceGrid.map((row) => {
+  const grid = isCompactGrid(sourceGrid)?cloneCompactGrid(sourceGrid):sourceGrid.map((row) => {
     if (!Array.isArray(row) || row.length !== width) throw new TypeError("草稿矩阵宽高不一致");
     return row.map(normalizeCell);
   });
@@ -77,6 +76,7 @@ export function createAutoDraftRecord(project, { now = Date.now } = {}) {
 }
 
 async function createAutoDraftRecordAsync(project, { now, yieldControl, rowsPerSlice }) {
+  if(isCompactGrid(project?.grid??project?.canonicalGrid))return createAutoDraftRecord(project,{now});
   if (!project || typeof project !== "object") throw new TypeError("草稿工程不能为空");
   const width = positiveInteger(project.width ?? project.canvas?.width);
   const height = positiveInteger(project.height ?? project.canvas?.height);
@@ -168,7 +168,7 @@ export function createAutoDraftService({
   const enqueue = (project) => {
     writeChain = writeChain.catch(() => undefined)
       .then(() => createAutoDraftRecordAsync(project, { now, yieldControl, rowsPerSlice: Math.max(1, rowsPerSlice) }))
-      .then(async (record) => { await backend.put(record); return clone(record); });
+      .then(async (record) => { await backend.put(encodeCompactValue(record)); return clone(record); });
     return writeChain;
   };
 
@@ -190,7 +190,7 @@ export function createAutoDraftService({
     const record = await backend.get(AUTO_DRAFT_STORAGE_KEY);
     if (!record) return null;
     if (record.version !== AUTO_DRAFT_SCHEMA_VERSION || !record.project) return null;
-    return clone(record);
+    return decodeCompactValue(record);
   };
 
   const getRecoveryMetadata = async () => {

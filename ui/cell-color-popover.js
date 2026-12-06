@@ -40,20 +40,39 @@ export function createCellColorPopover({host, viewport, surfaces, onPreviewChang
   let open = false, signature = '', similarKey = '', similarColors = [], previewTarget = null, placementKey = '';
   const close = () => { open = false; previewTarget=null; popup.hidden = true; marker.style.display = 'none'; onPreviewChange(); };
   surfaces?.register('cell-color',{element:popup,isOpen:()=>open&&!popup.hidden,close,restoreFocus:()=>{host.tabIndex=-1;host.focus();}});
+  // 已确认的替换目标（不是悬停临时值）：目标色在行首单独占一格，
+  // 推荐列表里再出现一次就是同一个色号连出两遍，看起来像重影。
+  // resolveColor 返回的色卡对象不一定带 paletteId，所以 id 与 code 两个身份都收。
+  const committedTargetIds = () => {
+    const target = getTarget();
+    if (!target) return [];
+    return [target.paletteId, target.code].filter(value => value != null && value !== '').map(String);
+  };
   const update = () => {
     const editor = getEditor(), cell = editor.selectedCell, color = cell && getColor(cell.x,cell.y);
     if (!open || !cell || !color || !isAvailable()) { close(); return; }
     const key = JSON.stringify([color.paletteId,color.code,color.hex,color.rgb,cell,getContextKey()]);
     if(key!==similarKey){similarKey=key;similarColors=groupColorSuggestions(getContextGroups(color),color.paletteId);}
-    const groups = similarColors;
-    const nextSignature = JSON.stringify([cell,color.paletteId,color.code,groups]);
+    // 只按「已确认的目标」去重：previewTarget 是悬停临时值，拿它去重会让刚悬停的那块当场消失。
+    const targetIds = committedTargetIds();
+    const groups = targetIds.length
+      ? similarColors.map(group=>({...group,colors:group.colors.filter(candidate=>!targetIds.includes(String(candidate.paletteId ?? candidate.code)) && !targetIds.includes(String(candidate.code ?? '')))}))
+        .filter(group=>group.colors.length)
+      : similarColors;
+    const nextSignature = JSON.stringify([cell,color.paletteId,color.code,targetIds,groups]);
     if (signature !== nextSignature) {
       signature = nextSignature; previewTarget=null; popup.replaceChildren();
-      const header = document.createElement('div'); header.className = 'ws-cell-color-popover-head';
-      const title = document.createElement('strong'); title.textContent = `${color.code} · 改色建议`;
-      const exit = document.createElement('button'); exit.type='button';exit.textContent='×';exit.setAttribute('aria-label','关闭改色建议');exit.addEventListener('click',close);
-      const target=document.createElement('span');target.className='ws-cell-color-target';
-      header.append(title,target,exit); popup.append(header);
+      const target=document.createElement('button');target.type='button';target.className='ws-cell-color-target';
+      target.addEventListener('click',()=>{
+        const chosen=getTarget();
+        if(!chosen)return;
+        previewTarget=null;
+        targetInput.value=chosen.code;
+        targetInput.dispatchEvent(new Event('change',{bubbles:true}));
+        if(!localButton.disabled)localButton.click();
+        update();
+      });
+      popup.append(target);
       const grouped=document.createElement('div');grouped.className='ws-cell-color-groups';
       for (const group of groups) {
       const section=document.createElement('section');section.className='ws-cell-color-group';
@@ -61,8 +80,8 @@ export function createCellColorPopover({host, viewport, surfaces, onPreviewChang
       const label=document.createElement('small');label.className='ws-cell-color-group-label';label.textContent=group.label;section.append(label);
       const row=document.createElement('div');row.className='ws-cell-color-suggestions';
       for (const candidate of group.colors) {
-        const button=document.createElement('button');button.type='button';button.dataset.paletteId=candidate.paletteId;button.title=`${candidate.recommendationLabels.join(' / ')} · 选择 ${candidate.code} 作为替换色`;button.setAttribute('aria-label',button.title);
-        const swatch=document.createElement('span');swatch.style.backgroundColor=candidate.hex;swatch.dataset.wsColorPick=candidate.paletteId||candidate.code;
+        const button=document.createElement('button');button.type='button';button.dataset.paletteId=candidate.paletteId;button.title=`${candidate.recommendationLabels.join(' / ')}，选择 ${candidate.code} 作为替换色`;button.setAttribute('aria-label',button.title);
+        const swatch=document.createElement('span');swatch.style.backgroundColor=candidate.hex;swatch.style.setProperty('--pick-base',candidate.hex);swatch.dataset.wsColorPick=candidate.paletteId||candidate.code;
         const code=document.createElement('small');code.textContent=candidate.code;
         const hex=candidate.hex.replace('#','');
         const channels=[0,2,4].map(offset=>parseInt(hex.slice(offset,offset+2),16)/255).map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
@@ -78,22 +97,23 @@ export function createCellColorPopover({host, viewport, surfaces, onPreviewChang
       section.append(row);grouped.append(section);
       }
       popup.append(grouped);
-      const actions=document.createElement('div');actions.className='ws-cell-color-actions';
-      for (const [label,original] of [['仅选区替换',localButton],['全局替换',globalButton]]) {
-        const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.action=original.id;
-        button.addEventListener('click',()=>{if(!original.disabled)original.click();update();});actions.append(button);
-      }
-      popup.append(actions);
-      const reason=document.createElement('small');reason.className='ws-cell-color-reason';popup.append(reason);
     }
     popup.hidden=false;
-    const target=previewTarget||getTarget(),targetLabel=popup.querySelector('.ws-cell-color-target');
-    targetLabel.textContent=target?`→ ${target.code}`:'';
-    targetLabel.title=previewTarget?'悬停预览 · 点击换色':target?'当前替换目标':'';
-    targetLabel.style.borderLeft=target?`12px solid ${target.hex}`:'';
-    for(const button of popup.querySelectorAll('[data-action]'))button.disabled=(button.dataset.action===localButton.id?localButton:globalButton).disabled;
-    const local=popup.querySelector(`[data-action="${localButton.id}"]`);local.textContent=localButton.dataset.scope||localButton.textContent;
-    popup.querySelector('.ws-cell-color-reason').textContent=previewTarget?`预览 ${previewTarget.code} · 点击换色，可撤销`:localButton.disabled?(localButton.title||'请选择不同颜色'):'点击建议色立即换色 · 可撤销';
+    // Keep the leading chip tied to the committed target. Hover previews must
+    // not insert/remove a chip before the pointer and shift the candidate row.
+    const target=getTarget(),targetLabel=popup.querySelector('.ws-cell-color-target');
+    targetLabel.textContent=target?target.code:'';
+    targetLabel.title=target?'当前替换目标':'';
+    targetLabel.hidden=!target;
+    targetLabel.disabled=!target||localButton.disabled;
+    targetLabel.setAttribute('aria-label',target?`使用 ${target.code} 替换选中颜色`:'没有替换目标');
+    targetLabel.style.backgroundColor=target?.hex||'';
+    // 框色也从目标色自身派生（色块框线语言），没有目标时退回兜底边框色。
+    if(target?.hex)targetLabel.style.setProperty('--pick-base',target.hex);else targetLabel.style.removeProperty('--pick-base');
+    // Use the same accessible black/white ink as the candidate swatches.
+    const targetHex=(target?.hex||'').replace('#','');
+    const targetChannels=[0,2,4].map(offset=>parseInt(targetHex.slice(offset,offset+2),16)/255).map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
+    targetLabel.style.color=targetChannels[0]*.2126+targetChannels[1]*.7152+targetChannels[2]*.0722>.179?'#000':'#fff';
     for(const button of popup.querySelectorAll('[data-palette-id]'))button.classList.toggle('is-target',previewTarget?button.dataset.paletteId===previewTarget.paletteId:button.dataset.paletteId===targetInput.value||button.querySelector('small').textContent===targetInput.value);
     const point=viewport.gridToScreen(cell.x,cell.y), end=viewport.gridToScreen(cell.x+1,cell.y+1), side=end.x-point.x;
     const visible=point.x+side>0&&point.y+side>0&&point.x<host.clientWidth&&point.y<host.clientHeight;

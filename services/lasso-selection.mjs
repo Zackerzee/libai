@@ -1,9 +1,9 @@
-import { selectionCells } from './selection-service.js';
+import { combineSelections } from './selection-combine.mjs';
 
 // Select only swept cells, without closing the path or filling its interior.
 // Clip before rasterizing to bound captured-pointer excursions outside the grid.
 export function lassoSelection(points, width, height, previous = null) {
-  const mask = previous?.mask ? new Set(previous.mask) : new Set(selectionCells(previous,width,height).map(({x,y})=>`${x},${y}`));
+  const mask = new Set();
   const add=(x,y)=>{if(x>=0&&y>=0&&x<width&&y<height)mask.add(`${x},${y}`);};
   const valid=points.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
   for(let i=0;i<valid.length;i++){
@@ -23,8 +23,10 @@ export function lassoSelection(points, width, height, previous = null) {
     for(let j=0;j+1<cuts.length;j++){if(cuts[j+1]-cuts[j]<=1e-10)continue;const t=(cuts[j]+cuts[j+1])/2;add(Math.floor(a.x+t*dx),Math.floor(a.y+t*dy));}
     add(Math.floor(b.x),Math.floor(b.y));
   }
-  if(!mask.size)return null;
+  if(!mask.size){const result=previous?combineSelections(previous,null,width,height,'add'):null;return result?{...result,kind:'lasso'}:null;}
   let x0=width,y0=height,x1=-1,y1=-1;
   for(const key of mask){const [x,y]=key.split(',').map(Number);x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
-  return {kind:'lasso',x0,y0,x1,y1,mask};
+  const hits={kind:'lasso',x0,y0,x1,y1,mask};
+  if(!previous)return hits;
+  const result=combineSelections(previous,hits,width,height,'add');return result?{...result,kind:'lasso'}:null;
 }

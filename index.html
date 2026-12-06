@@ -9,18 +9,9 @@
     />
     <title>LIBMS Studio｜专业拼豆设计与制作工作台</title>
     <link rel="icon" href="./assets/libms-logo.png" type="image/png" />
-    <link rel="stylesheet" href="./styles.css?v=20261007-menu-dismiss" />
-    <link rel="stylesheet" href="./styles/tokens.css?v=20261013-v3-layout-p8" />
-<link rel="stylesheet" href="./styles/workspace.css?v=20261016-crop-ref-trim-1" />
-    <link rel="stylesheet" href="./styles/palette-brand-cards.css?v=20261010-editor-r31" />
-    <link rel="stylesheet" href="./styles/generation-editor.css?v=20261015-stage3-1" />
-    <link rel="stylesheet" href="./vendor/fusion-pixel/fusion-pixel.css?v=20260922" />
-    <link rel="stylesheet" href="./styles/pixler-skin.css?v=20261015-stage3-1" />
-    <link rel="stylesheet" href="./styles/homepage.css?v=20261008-palette-poster-r18" />
-    <link rel="stylesheet" href="./styles/studio-system.css?v=20261016-contrast-1" />
-    <link rel="stylesheet" href="./styles/quick-start-motion.css?v=20261007-flower-r1" />
-    <link rel="stylesheet" href="./vendor/misans/ui-font.css?v=20261014-ui-type-1" />
-    <link rel="stylesheet" href="./styles/ui-typography.css?v=20261014-ui-type-light-3" />
+    <!-- site-styles:start -->
+    <link rel="stylesheet" href="./styles/site-7ccccbbf57d35aa2.css" />
+    <!-- site-styles:end -->
   </head>
   <body>
     <div class="app-shell">
@@ -39,6 +30,7 @@
             <a href="#workflow">教程</a>
             <a href="#updates">更新日志</a>
             <a href="#feedback">反馈</a>
+            <a href="https://github.com/Zackerzee/libai/releases/download/windows-v0.1.0/LibmsWorkbench-Setup-0.1.0-win-x64.exe">下载 Windows 版</a>
           </nav>
 
           <div class="top-actions">
@@ -190,10 +182,10 @@
                   <h2 id="capabilities-title">为真正落地的拼豆作品而设计</h2>
                 </div>
                 <div class="capability-grid">
-                  <article><span class="capability-index">01</span><h3>生成更准</h3><p>真实色号 · 细节保护 · 色块整理 · 边缘净化</p></article>
-                  <article><span class="capability-index">02</span><h3>专业精修</h3><p>改色 · 替换 · 智能修复 · 参考底图 · 对称绘制 · 自动描边 · 明暗工具</p></article>
-                  <article><span class="capability-index">03</span><h3>真正施工</h3><p>色号统计 · 颗数统计 · 104×104 分板 · 超高清施工图 · 邻板提示</p></article>
-                  <article><span class="capability-index">04</span><h3>专业输出</h3><p>PNG · PDF · Pixler · ZIP · 作品海报</p></article>
+                  <article><span class="capability-index">01</span><h3>生成更准</h3><p>真实色号，细节保护，色块整理，边缘净化</p></article>
+                  <article><span class="capability-index">02</span><h3>专业精修</h3><p>改色，替换，智能修复，参考底图，对称绘制，自动描边，明暗工具</p></article>
+                  <article><span class="capability-index">03</span><h3>真正施工</h3><p>色号统计，颗数统计，104×104 分板，超高清施工图，邻板提示</p></article>
+                  <article><span class="capability-index">04</span><h3>专业输出</h3><p>PNG，PDF，Pixler，ZIP，作品海报</p></article>
                 </div>
               </section>
 
@@ -536,6 +528,7 @@
               <a href="#workflow">教程</a>
               <a href="#feedback">反馈</a>
               <a href="#updates">更新日志</a>
+              <a href="https://github.com/Zackerzee/libai/releases/download/windows-v0.1.0/LibmsWorkbench-Setup-0.1.0-win-x64.exe">下载 Windows 版</a>
             </nav>
           </div>
           <div class="footer-meta">
@@ -916,7 +909,7 @@
           <label class="field"><span>宽度</span><input id="blank-board-width" type="number" min="1" max="1000" step="1" value="52" /></label>
           <label class="field"><span>高度</span><input id="blank-board-height" type="number" min="1" max="1000" step="1" value="52" /></label>
         </div>
-        <strong class="creation-summary" id="blank-board-summary">52 × 52 空白画板 · 2,704 个可编辑格子</strong>
+        <strong class="creation-summary" id="blank-board-summary">52 × 52 空白画板，2,704 个可编辑格子</strong>
         <p class="form-message" id="blank-board-message">可填 1 到 1000 之间的整数：填多少就创建多少，最小 1 × 1。</p>
       </div>
       <div class="modal-foot">
@@ -933,7 +926,7 @@
       <div class="creation-modal-body pattern-adjust-layout">
         <section class="pattern-adjust-preview" aria-label="调节实时预览">
           <img id="pattern-adjust-preview-image" alt="图纸调节实时预览" />
-          <p>实时预览 · 空白格保持不变</p>
+          <p>实时预览，空白格保持不变</p>
         </section>
         <section class="pattern-adjust-controls">
           <p class="form-message">滑动时立即预览；应用后重新匹配当前实体色卡。</p>
@@ -1023,10 +1016,10 @@
       </div>
     </dialog>
 
-    <script src="./state/store.js?v=20261016-size-move-bg-1" defer></script>
+    <script src="./state/store.js?v=20261111-large-grid-1" defer></script>
     <script src="./services/mard-kit-data.js?v=20261008-selection-popover-r24" defer></script>
     <script src="./services/automatic-palette-policy.js?v=20261014-transparent-1" defer></script>
-    <script src="./app.js?v=20261016-crop-ux-align-1" defer></script>
+    <script src="./app.js?v=20261206-phase1" defer></script>
     <script type="module" src="./ui/quick-start-motion.js?v=20261007-flower-r1"></script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 import { raw } from './workspace-icons.mjs';
-import { mirroredPreviewGrid } from './export-mirror-preview.mjs';
-import { renderPngPatternCanvas } from '../services/png-pattern-export-renderer.js?v=20261007-all-export-r16';
+import { mirroredPreviewGrid } from './export-mirror-preview.mjs?v=20261111-large-grid-1';
+import { renderPngPatternCanvas } from '../services/png-pattern-export-renderer.js?v=20261111-large-grid-1';
 import { constructionSheetLayout, drawConstructionSheetHeader, drawConstructionSheetRulers } from '../services/construction-sheet-layout.js?v=20261007-all-export-r16';
 
 export function renderCompactExportPreview(grid, settings) {
@@ -207,7 +207,7 @@ export function attachCompactExportPanel({ drawer, getGrid, getTitle, getPalette
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, previewCanvas.width, previewLayout.headerHeight);
       drawConstructionSheetHeader(ctx, grid, previewLayout, settings);
     }
-    preview.lastElementChild.textContent = `${columns} × ${rows} 格 · 预览，导出按所选清晰度生成`;
+    preview.lastElementChild.textContent = `${columns} × ${rows} 格，预览，导出按所选清晰度生成`;
   }
   function requestRefresh() { clearTimeout(timer); timer = setTimeout(refresh, 40); }
   drawer.addEventListener('input', requestRefresh);

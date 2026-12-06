@@ -1,4 +1,4 @@
-import { createIndexedDbVersionStorage } from "./project-version-service.js";
+import { createIndexedDbVersionStorage } from "./project-version-service.js?v=20261111-large-grid-1";
 import { parseTemplateJson } from "./template-service.mjs";
 
 export const TEMPLATE_LIBRARY_KEY = "mother-template-library";

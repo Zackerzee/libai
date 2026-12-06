@@ -1,10 +1,9 @@
 /**
- * tesseract.js OCR 封装（浏览器端、CDN 加载、按需初始化）。
+ * tesseract.js OCR 封装（浏览器本地识别、本站按需加载）。
  *
  * 设计取舍：
- * 1. 不打包进仓库。tesseract.js + core wasm + eng 语言包合计约 16 MB，对"一个文件夹
- *    就是全部"的静态站太重；改为首次识别时从 CDN 拉取，之后走浏览器缓存。
- *    代价是首次识别需要联网，且部署方的 CSP 必须放行 blob worker（见 _headers）。
+ * 1. 固定的引擎、LSTM/SIMD核心和英语色号语言包放在本站vendor/tesseract。
+ *    仅首次点OCR时下载，不增加工作台首屏下载；不依赖第三方CDN。
  * 2. 只识别图例里的小块文字，所以每一块都要先做预处理：裁剪 → 灰度 → 放大到
  *    至少 64px 高 → 可选 Otsu 二值化。tesseract 在小字上准确率低，放大是收益
  *    最大的一步；二值化只在"背景与墨迹极性明确"时做，彩色底 + 白字这种反而
@@ -15,10 +14,10 @@
  *    并且绝不影响"手工录入 / CSV 导入 / 站内图纸直读"这三条不依赖 OCR 的路径。
  */
 
-export const TESSERACT_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-export const TESSERACT_WORKER_PATH = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js";
-export const TESSERACT_CORE_PATH = "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/";
-export const TESSERACT_LANG_PATH = "https://tessdata.projectnaptha.com/4.0.0";
+export const TESSERACT_SCRIPT_URL = new URL('../vendor/tesseract/tesseract.min.js', import.meta.url).href;
+export const TESSERACT_WORKER_PATH = new URL('../vendor/tesseract/worker.min.js', import.meta.url).href;
+export const TESSERACT_CORE_PATH = new URL('../vendor/tesseract/core/', import.meta.url).href;
+export const TESSERACT_LANG_PATH = new URL('../vendor/tesseract/lang/', import.meta.url).href;
 export const TESSERACT_LANG = "eng";
 /** 图例只可能出现大写字母、数字与括号，白名单能显著压掉误识别。 */
 export const LEGEND_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()";
@@ -187,15 +186,19 @@ function loadScriptOnce(url, timeout = 30000) {
   return new Promise((resolve, reject) => {
     const existing = [...document.querySelectorAll("script[data-libms-ocr]")].find((node) => node.src === url);
     const script = existing || document.createElement("script");
-    const timer = setTimeout(() => reject(new Error("加载 OCR 引擎超时，请检查网络后重试")), timeout);
+    let settled = false;
+    let timer;
     const finish = (error) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      if (error) reject(error);
+      if (error) { script.remove(); reject(error); }
       else if (scriptAlreadyLoaded()) resolve(window.Tesseract);
-      else reject(new Error("OCR 引擎加载后未就绪"));
+      else { script.remove(); reject(new Error("OCR 引擎加载后未就绪")); }
     };
+    timer = setTimeout(() => finish(new Error("加载 OCR 引擎超时，请检查网络后重试")), timeout);
     script.addEventListener("load", () => finish(null), { once: true });
-    script.addEventListener("error", () => finish(new Error("无法从 CDN 加载 OCR 引擎，可能被网络或内容安全策略拦截")), { once: true });
+    script.addEventListener("error", () => finish(new Error("无法加载本站 OCR 引擎，请检查网络后重试")), { once: true });
     if (!existing) {
       script.src = url;
       script.async = true;
@@ -213,41 +216,61 @@ export function createOcrService(options = {}) {
     langPath = TESSERACT_LANG_PATH,
     lang = TESSERACT_LANG,
     loadScript = loadScriptOnce,
+    prepareTimeoutMs = 90000,
+    recognizeTimeoutMs = 20000,
   } = options;
 
   let workerPromise = null;
   let worker = null;
+  let epoch = 0;
+  let pendingPrepare = null;
+  let pendingRecognition = null;
 
   const isReady = () => Boolean(worker);
 
   /** 创建（或复用）worker。首次调用会下载引擎与语言包，耗时较长。 */
   function prepare({ onProgress = () => {} } = {}) {
     if (workerPromise) return workerPromise;
-    workerPromise = (async () => {
+    const version = epoch;
+    let resolvePrepare;
+    let rejectPrepare;
+    const promise = new Promise((resolve, reject) => { resolvePrepare = resolve; rejectPrepare = reject; });
+    workerPromise = promise;
+    const timer = setTimeout(() => { void terminate(new Error("OCR 初始化超时，请重试")); }, prepareTimeoutMs);
+    pendingPrepare = { reject: rejectPrepare, timer };
+    void (async () => {
       onProgress({ stage: "loading-engine", message: "正在加载 OCR 引擎…" });
       const Tesseract = await loadScript(scriptUrl);
+      if (version !== epoch) return;
       if (!Tesseract?.createWorker) throw new Error("OCR 引擎不可用");
-      onProgress({ stage: "loading-language", message: "正在加载语言包（首次约 10 MB，之后走缓存）…" });
+      onProgress({ stage: "loading-language", message: "正在加载本站色号识别语言包（首次约 3 MB，之后走缓存）…" });
       const instance = await Tesseract.createWorker(lang, 1, {
         workerPath,
         corePath,
         langPath,
         logger: (entry) => {
           if (entry?.status === "loading language traineddata" || entry?.status === "downloading") {
-            onProgress({ stage: "loading-language", message: `正在下载语言包 ${Math.round((entry.progress || 0) * 100)}%` });
+            if (version === epoch) onProgress({ stage: "loading-language", message: `正在下载语言包 ${Math.round((entry.progress || 0) * 100)}%` });
           }
         },
       });
+      if (version !== epoch) { try { await instance.terminate(); } catch {} return; }
       worker = instance;
+      clearTimeout(timer);
+      pendingPrepare = null;
       onProgress({ stage: "ready", message: "OCR 引擎已就绪" });
-      return instance;
+      resolvePrepare(instance);
     })().catch((error) => {
       // 失败后清空缓存，允许用户重试而不是永久卡在 rejected 状态。
-      workerPromise = null;
-      worker = null;
-      throw error;
+      if (version === epoch) {
+        clearTimeout(timer);
+        pendingPrepare = null;
+        workerPromise = null;
+        worker = null;
+        rejectPrepare(new Error(`OCR 初始化失败：${error?.message || "请重试"}`));
+      }
     });
-    return workerPromise;
+    return promise;
   }
 
   /**
@@ -256,8 +279,12 @@ export function createOcrService(options = {}) {
    * `source` 必须来自 `createCropSource`：一张图要识别几十个区域，逐次把整幅
    * ImageData 画进新 canvas 会成为主要开销，所以源画布只建一次、反复复用。
    */
-  async function recognizeBox(source, box, { inset = 0, binarize: useBinarize = true, polarity = null, psm = 7 } = {}) {
+  async function recognizeBoxWork(source, box, { inset = 0, binarize: useBinarize = true, polarity = null, psm = 7, whitelist = LEGEND_WHITELIST } = {}) {
+    const version = epoch;
     const instance = await prepare();
+    const assertCurrent = () => { if (version !== epoch) throw new Error("OCR 识别已取消"); };
+    assertCurrent();
+    pendingRecognition.timer = setTimeout(() => { void terminate(new Error("OCR 识别超时，请重试")); }, recognizeTimeoutMs);
     const crop = cropBox(source, box, { inset });
     const factor = scaleForHeight(crop.cropHeight);
     const targetWidth = Math.max(8, Math.round(crop.width * factor));
@@ -287,12 +314,15 @@ export function createOcrService(options = {}) {
       else target.toBlob((value) => (value ? resolve(value) : reject(new Error("裁剪区域编码失败"))), "image/png");
     });
 
+    assertCurrent();
     await instance.setParameters({
-      tessedit_char_whitelist: LEGEND_WHITELIST,
+      tessedit_char_whitelist: whitelist,
       tessedit_pageseg_mode: String(psm),
       preserve_interword_spaces: "1",
     });
+    assertCurrent();
     const result = await instance.recognize(blob);
+    assertCurrent();
     const words = (result?.data?.words || []).map((word) => ({
       text: String(word.text || "").trim(),
       confidence: Number(word.confidence) || 0,
@@ -307,7 +337,24 @@ export function createOcrService(options = {}) {
     return { text, words, confidence };
   }
 
-  async function terminate() {
+  function recognizeBox(source, box, settings) {
+    if (pendingRecognition) return Promise.reject(new Error("OCR 正在识别，请等待当前区域完成"));
+    let rejectRecognition;
+    const cancelled = new Promise((resolve, reject) => { rejectRecognition = reject; });
+    const operation = { reject: rejectRecognition, timer: null };
+    pendingRecognition = operation;
+    return Promise.race([recognizeBoxWork(source, box, settings), cancelled]).catch((error) => {
+      throw new Error(`OCR 识别失败：${error?.message || "请重试"}`);
+    }).finally(() => {
+      clearTimeout(operation.timer);
+      if (pendingRecognition === operation) pendingRecognition = null;
+    });
+  }
+
+  async function terminate(reason = new Error("OCR 操作已取消")) {
+    epoch += 1;
+    if (pendingPrepare) { clearTimeout(pendingPrepare.timer); pendingPrepare.reject(reason); pendingPrepare = null; }
+    if (pendingRecognition) { clearTimeout(pendingRecognition.timer); pendingRecognition.reject(reason); pendingRecognition = null; }
     const instance = worker;
     worker = null;
     workerPromise = null;

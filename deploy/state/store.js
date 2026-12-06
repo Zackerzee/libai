@@ -108,9 +108,11 @@
       manualEdited: false,            // state.manualEdited
       backgroundDecision: "",         // state.backgroundDecision
       // 源图预处理变换（裁切/旋转/翻转/亮度…），属生成前处理参数
+      // hue / gamma 是 2026-10-19 与上游「调整」分区对齐时加的；gamma 中性值是 1，
+      // 不是 0（0 会被引擎夹到 0.2，等于全图发黑）。
       sourceTransform: {
         crop: null, cropRatio: "free", rotation: 0, flipX: false, flipY: false,
-        brightness: 0, contrast: 0, saturation: 0, sharpen: 0,
+        brightness: 0, contrast: 0, saturation: 0, hue: 0, gamma: 1, sharpen: 0,
         expand: { top: 0, bottom: 0, left: 0, right: 0 }, background: "#ffffff",
       },                                // state.sourceTransform
       // 内容安全模型
@@ -472,6 +474,7 @@
   // 深克隆：支持 Set / Array / 普通对象 / 原始值。resetNamespace 与初始化需要。
   // ---------------------------------------------------------------------------
   function clone(value) {
+    if (root.LibmsCompactGrid?.isCompactGrid(value)) return root.LibmsCompactGrid.cloneCompactGrid(value);
     if (value === null || typeof value !== "object") return value;
     if (value instanceof Set) return new Set(Array.from(value, clone));
     if (Array.isArray(value)) return value.map(clone);
@@ -591,6 +594,25 @@
         data[ns] = clone(DEFAULTS[ns]);
         notify(ns);
         return data[ns];
+      },
+
+      // Explicit document activation: validate every namespace in a detached
+      // probe before publishing any change. batch alone is not a transaction.
+      replaceNamespaces(values) {
+        if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("作品状态无效");
+        const names=Object.keys(values), probe=createStore(), prepared={};
+        for(const ns of names){
+          validateNs(ns);
+          if(!values[ns]||typeof values[ns]!=="object"||Array.isArray(values[ns]))throw new Error("作品命名空间无效: "+ns);
+          const value=ns==='processingState'?Object.fromEntries(Object.entries(values[ns]).filter(([key])=>!['safetyModel','safetyModelLoading','safetyModelUnavailable'].includes(key))):values[ns];
+          probe.patchState(ns,clone(value));
+          prepared[ns]=probe.getNamespace(ns);
+          if(ns==='processingState')for(const key of ['safetyModel','safetyModelLoading','safetyModelUnavailable'])prepared[ns][key]=data[ns][key];
+        }
+        store.batch(()=>{
+          for(const ns of names)data[ns]=prepared[ns];
+          for(const ns of names)notify(ns);
+        });
       },
 
       // 批处理：fn 内的多次写入，结束后每个变更的 namespace 只通知一次

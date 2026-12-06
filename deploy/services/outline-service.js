@@ -48,3 +48,49 @@ export function computeOuterOutline(sourceCells, grid, { thickness=1, connectivi
   }
   return {sourceCells:ordered(sourceCells),candidateCells:ordered(candidates.values()),outlineCells,blockedCells,bounds};
 }
+
+/** Replace the existing source boundary inwards; never add occupied cells.
+ * Other occupied colors still bound a local component/selection, just as they
+ * do for outer outlining. Empty holes are excluded unless explicitly requested.
+ */
+export function computeInnerOutline(sourceCells, grid, { thickness=1, connectivity=4, includeHoles=false }={}) {
+  const height=grid.length,width=grid[0]?.length||0;
+  const source=new Map();
+  for(const {x,y} of sourceCells) {
+    if(Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<width&&y<height&&grid[y]?.[x]!=null) source.set(key(x,y),{x,y});
+  }
+  const offsets=connectivity===8?EIGHT:FOUR;
+  let external=null;
+  if(!includeHoles&&source.size){
+    const silhouette=[];
+    grid.forEach((row,y)=>row.forEach((color,x)=>{if(color!=null)silhouette.push({x,y});}));
+    external=computeExternalEmpty(silhouette,width,height);
+  }
+  let frontier=[];
+  const candidates=new Map();
+  for(const [id,cell] of source){
+    const boundary=offsets.some(([dx,dy])=>{
+      const x=cell.x+dx,y=cell.y+dy,nid=key(x,y);
+      if(x<0||y<0||x>=width||y>=height)return true;
+      if(source.has(nid))return false;
+      return grid[y]?.[x]!=null||includeHoles||external?.has(nid);
+    });
+    if(boundary){candidates.set(id,cell);frontier.push(cell);}
+  }
+  const layers=Number.isFinite(Number(thickness))?Math.max(1,Math.min(3,Math.floor(Number(thickness)))):1;
+  for(let layer=1;layer<layers&&frontier.length;layer++){
+    const next=[];
+    for(const {x,y} of frontier)for(const [dx,dy]of offsets){
+      const id=key(x+dx,y+dy),cell=source.get(id);
+      if(cell&&!candidates.has(id)){candidates.set(id,cell);next.push(cell);}
+    }
+    frontier=next;
+  }
+  let bounds=null;
+  for(const {x,y}of source.values()){
+    if(!bounds)bounds={x0:x,y0:y,x1:x,y1:y};
+    else{bounds.x0=Math.min(bounds.x0,x);bounds.y0=Math.min(bounds.y0,y);bounds.x1=Math.max(bounds.x1,x);bounds.y1=Math.max(bounds.y1,y);}
+  }
+  const outlineCells=ordered(candidates.values());
+  return {sourceCells:ordered(source.values()),candidateCells:outlineCells.slice(),outlineCells,blockedCells:[],bounds};
+}

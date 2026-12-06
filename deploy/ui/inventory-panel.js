@@ -154,7 +154,7 @@ export class InventoryPanel {
     const dialog = this.detail;
     dialog.querySelector("#inv-detail-title").textContent = code;
     dialog.querySelector("#inv-detail-note").textContent = item?.consumed
-      ? `累计已用 ${number(item.consumed)} 颗 · 已有用豆记录，不能删除`
+      ? `累计已用 ${number(item.consumed)} 颗，已有用豆记录，不能删除`
       : "还没有用豆记录。";
     const set = (id, value) => { dialog.querySelector(id).value = value ?? ""; };
     set("#inv-f-name", item?.name);
@@ -247,7 +247,7 @@ export class InventoryPanel {
     if (!this.el.overview) return;
     const overview = this.inventory.getOverview();
     this.el.overview.textContent = overview.itemCount
-      ? `收录 ${overview.itemCount} 色 · 缺货 ${overview.lowCount} 色 · 总库存 ${number(overview.totalStock)} 颗`
+      ? `收录 ${overview.itemCount} 色，缺货 ${overview.lowCount} 色，总库存 ${number(overview.totalStock)} 颗`
       : "台账为空，导入 CSV 或按图纸扣料即可开始记录";
 
     const hasPattern = (this.getStats() || []).length > 0;
@@ -255,8 +255,8 @@ export class InventoryPanel {
     if (hasPattern) {
       const preview = this.inventory.previewFromPattern();
       const extra = preview.shortageCodes.length
-        ? ` · ${preview.shortageCodes.length} 色不够`
-        : preview.missingCodes.length ? ` · ${preview.missingCodes.length} 色未建档` : "";
+        ? `，${preview.shortageCodes.length} 色不够`
+        : preview.missingCodes.length ? `，${preview.missingCodes.length} 色未建档` : "";
       this.el.preview.textContent = `本图纸 ${preview.lines.length} 色 / ${number(preview.totalBeads)} 颗${extra}`;
     } else {
       this.el.preview.textContent = "尚未生成图纸";
@@ -285,7 +285,7 @@ export class InventoryPanel {
       ? rows.map((entry) => {
         const total = entry.lines.reduce((sum, line) => sum + line.count, 0);
         return `<div class="inv-submission ${entry.revertedAt ? "is-reverted" : ""}">
-          <div><strong>${esc(entry.label || "未命名")}</strong><small>${timeLabel(entry.createdAt)} · ${entry.lines.length} 色 / ${number(total)} 颗${entry.revertedAt ? " · 已撤销" : ""}</small></div>
+          <div><strong>${esc(entry.label || "未命名")}</strong><small>${timeLabel(entry.createdAt)}，${entry.lines.length} 色 / ${number(total)} 颗${entry.revertedAt ? "，已撤销" : ""}</small></div>
           <button type="button" class="ws-button" data-inv-revert="${esc(entry.id)}" ${entry.revertedAt ? "disabled" : ""}>撤销回补</button>
         </div>`;
       }).join("")
@@ -309,7 +309,7 @@ export class InventoryPanel {
     this.el.items.innerHTML = rows.length
       ? rows.map((item) => `<button type="button" class="inv-row-item" data-inv-open="${esc(item.code)}">
           <span class="ws-swatch" style="background:${esc(item.hex || "#ffffff")}"></span>
-          <span class="inv-row-main"><strong>${esc(item.code)}</strong><small>${esc(item.name || "")}${item.location ? ` · ${esc(item.location)}` : ""}</small></span>
+          <span class="inv-row-main"><strong>${esc(item.code)}</strong><small>${esc(item.name || "")}${item.location ? `，${esc(item.location)}` : ""}</small></span>
           <span class="inv-stock ${item.stock < 0 ? "is-negative" : item.deficit > 0 ? "is-low" : ""}">${number(item.stock)}${item.deficit > 0 ? `<small>缺 ${number(item.deficit)}</small>` : ""}</span>
         </button>`).join("")
       : `<p class="ws-note">${this.search ? "没有匹配的色号。" : "台账为空。"}</p>`;

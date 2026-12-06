@@ -289,7 +289,7 @@ export class GenerationPanel {
     const active = GenerationPanel.STRATEGIES.find((strategy) => strategy.id === this.state.strategy);
 
     if (!active) {
-      return `自定义：${MODE_LABELS[preset] || preset} · ${capText}`;
+      return `自定义：${MODE_LABELS[preset] || preset}，${capText}`;
     }
 
     const expectedPreset = active.mapping.preset;
@@ -298,13 +298,13 @@ export class GenerationPanel {
     const expectedCap = "maxColors" in active.mapping ? active.mapping.maxColors : cap;
     const base = `${active.title}：${
       MODE_LABELS[expectedPreset] || expectedPreset
-    } · ${expectedCap === 0 ? "不限制颜色" : `最多 ${expectedCap} 色`}`;
+    }，${expectedCap === 0 ? "不限制颜色" : `最多 ${expectedCap} 色`}`;
 
     const drift = [];
     if (preset !== expectedPreset) drift.push(`当前模式：${MODE_LABELS[preset] || preset}`);
     if (expectedCap !== undefined && cap !== expectedCap) drift.push(`${capText}，已手动调整`);
 
-    return drift.length ? `${base}（${drift.join(" · ")}）` : base;
+    return drift.length ? `${base}（${drift.join("，")}）` : base;
   }
 
   applyStrategy(strategyId) {

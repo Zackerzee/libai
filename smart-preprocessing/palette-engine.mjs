@@ -18,12 +18,38 @@ const DEFAULT_OPTIONS = Object.freeze({
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+// Source-image channels are bytes. Reuse the exact conversion values while
+// keeping the original continuous formula for sampled fractional channels.
+const byteLinear = Float64Array.from({ length: 256 }, (_, value) => {
+  const v = value / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+});
+
 export function srgbToLinear(value) {
+  if (Number.isInteger(value) && value >= 0 && value <= 255) return byteLinear[value];
   const v = clamp(Number(value) / 255, 0, 1);
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 }
 
+const integerLabCache = new Map();
+const MAX_CACHED_LAB_COLORS = 32768;
+
 export function rgbToLab(rgb) {
+  const [r, g, b] = rgb;
+  const cacheable = Number.isInteger(r) && r >= 0 && r <= 255
+    && Number.isInteger(g) && g >= 0 && g <= 255
+    && Number.isInteger(b) && b >= 0 && b <= 255;
+  if (!cacheable) return convertRgbToLab(rgb);
+  const key = (r << 16) | (g << 8) | b;
+  const cached = integerLabCache.get(key);
+  if (cached) return [...cached];
+  const lab = convertRgbToLab(rgb);
+  if (integerLabCache.size >= MAX_CACHED_LAB_COLORS) integerLabCache.clear();
+  integerLabCache.set(key, lab);
+  return [...lab];
+}
+
+function convertRgbToLab(rgb) {
   const [r, g, b] = rgb.map(srgbToLinear);
   const x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / D65[0];
   const y = (r * 0.2126729 + g * 0.7151522 + b * 0.072175) / D65[1];
@@ -150,13 +176,22 @@ export class PaletteEngine {
       return this.cache.get(key).color;
     }
     const sourceLab = rgbToLab(sourceRgb);
-    const candidates = this.palette
-      .map((entry) => ({
-        ...entry,
-        distance: deltaE2000(sourceLab, entry.lab),
-      }))
-      .sort((a, b) => a.distance - b.distance || a.index - b.index)
-      .slice(0, Math.max(1, this.options.candidateCount));
+    // Retain the same stable nearest candidates without allocating and sorting
+    // an object for every palette color on every uncached source color.
+    const count = Math.min(this.palette.length, Math.trunc(Math.max(1, this.options.candidateCount))) || 0;
+    const candidates = [];
+    for (const entry of this.palette) {
+      const distance = deltaE2000(sourceLab, entry.lab);
+      let position = candidates.length;
+      while (position > 0) {
+        const previous = candidates[position - 1];
+        if (previous.distance < distance || previous.distance === distance && previous.index < entry.index) break;
+        position -= 1;
+      }
+      if (position >= count) continue;
+      candidates.splice(position, 0, { ...entry, distance });
+      if (candidates.length > count) candidates.pop();
+    }
     const ranked = candidates
       .map((entry) => ({
         ...entry,

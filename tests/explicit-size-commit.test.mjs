@@ -22,17 +22,21 @@ test('presets commit without hidden apply button',()=>{
 });
 test('unedited image regenerates before structural editing and persists user authority',()=>{
  const handler=source.slice(source.indexOf("$('#ws-live-size-range').addEventListener('input'"),source.indexOf("$('#ws-live-size-range').addEventListener('change'"));
- assert.ok(handler.indexOf('pushDraftToBridge()')<handler.indexOf('requestLiveGenerationSize();return;'));
- assert.ok(handler.indexOf('requestLiveGenerationSize();return;')<handler.indexOf('createGridResizeCommand'));
- assert.match(handler,/sourceUrl&&!bridge.getResult\(\).manualEdited/);
+ const request=source.slice(source.indexOf('  const requestLiveGenerationSize ='),source.indexOf('  const generationRange ='));
+ assert.ok(request.indexOf('setLongEdgeAuthority(')<request.indexOf('pushDraftToBridge()'));
+ assert.ok(request.indexOf('pushDraftToBridge()')<request.indexOf('pendingGenerationSize='));
+ assert.ok(handler.indexOf('requestLiveGenerationSize();return;')<handler.indexOf('pendingLiveSize='));
+ assert.doesNotMatch(handler,/createGridResizeCommand|liveSizeCommand\.execute/);
+ assert.match(handler,/result\.sourceUrl&&!result\.manualEdited/);
 });
 test('debounced size request upgrades authority immediately and rejects a replaced source or auto mode',()=>{
- const expression=source.match(/const requestLiveGenerationSize = (.*);\n/)[1];
+ const expression=source.slice(source.indexOf('  let liveGenerationSizeTimer = null;'),source.indexOf('  const generationRange ='));
  let revision=1,authority=LONG_EDGE_AUTHORITY.AUTO,callback,commits=0;
- const sandbox={lockedAuthority:()=>false,LONG_EDGE_AUTHORITY,LONG_EDGE_EVENT,setLongEdgeAuthority:event=>{authority=resolveLongEdgeAuthority(authority,event);sandbox.longEdgeAuthority=authority;},pushDraftToBridge:()=>{},clearTimeout:()=>{},setTimeout:fn=>{callback=fn;},sizeSourceRevision:revision,longEdgeAuthority:authority,commitSize:()=>commits++};
- vm.runInNewContext(`var liveGenerationSizeTimer; var request=${expression}; request();`,sandbox);
+ const grid=[];
+ const sandbox={splitComparison:{getState:()=>({enabled:false})},draftSize:()=>({width:104,height:104}),lockedAuthority:()=>false,LONG_EDGE_AUTHORITY,LONG_EDGE_EVENT,setLongEdgeAuthority:event=>{authority=resolveLongEdgeAuthority(authority,event);sandbox.longEdgeAuthority=authority;},pushDraftToBridge:()=>{},clearTimeout:()=>{},setTimeout:fn=>{callback=fn;},sizeSourceRevision:revision,longEdgeAuthority:authority,commitSize:()=>commits++,bridge:{getResult:()=>({grid})},sizeDragPreview:{show(){},hide(){}},longEdgeDraft:104};
+ vm.runInNewContext(`var autoGenTimer=null,autoGenQueued=false;${expression}\nglobalThis.request=requestLiveGenerationSize;request();`,sandbox);
  assert.equal(authority,LONG_EDGE_AUTHORITY.USER_EXPLICIT);
  sandbox.sizeSourceRevision=2;callback();assert.equal(commits,0);
- sandbox.sizeSourceRevision=1;sandbox.longEdgeAuthority=LONG_EDGE_AUTHORITY.AUTO;callback();assert.equal(commits,0);
- sandbox.longEdgeAuthority=authority;callback();assert.equal(commits,1);
+ sandbox.sizeSourceRevision=1;sandbox.longEdgeAuthority=LONG_EDGE_AUTHORITY.AUTO;sandbox.request();sandbox.longEdgeAuthority=LONG_EDGE_AUTHORITY.AUTO;callback();assert.equal(commits,0);
+ sandbox.longEdgeAuthority=authority;sandbox.request();callback();assert.equal(commits,1);
 });

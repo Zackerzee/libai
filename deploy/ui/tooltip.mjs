@@ -8,7 +8,7 @@ let installed = false;
 
 export function initTooltip() {
   if (installed) return;
-  // 非浏览器环境（Node 单测 `import '../ui/workspace.js'`）直接跳过。缺了这行守卫，
+  // 非浏览器环境（Node 单测 `import '../ui/workspace.js?v=20261113-fragment-memory-1'`）直接跳过。缺了这行守卫，
   // 凡是 import workspace.js 的测试文件都会在【导入期】抛 "document is not defined"，
   // 整份测试一条断言都跑不到 —— 守卫全变成死代码。
   // 只判 typeof document：真浏览器里若连 body 都拿不到，就应该大声抛错，

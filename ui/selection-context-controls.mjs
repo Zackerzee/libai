@@ -31,10 +31,9 @@ export function attachSelectionContextControls({ host, transform, selectHistory,
         const color = original && (resolveColor(original.paletteId || original.code) || original);
         if (color) { ctx.fillStyle = color.hex || 'rgb(' + color.rgb.join(',') + ')'; ctx.fillRect(dx * cw, dy * ch, cw, ch); }
       }
-      button.setAttribute('aria-label',entry.width + '×' + entry.height + ' · ' + entry.beads + ' 颗 · 选择并粘贴');button.append(canvas,document.createElement('span'));button.lastElementChild.innerHTML=svg('copy');
+      button.setAttribute('aria-label',entry.width + '×' + entry.height + '，' + entry.beads + ' 颗，选择并粘贴');button.append(canvas,document.createElement('span'));button.lastElementChild.innerHTML=svg('copy');
       button.addEventListener('click', () => { selectHistory(index); paste(); }); entries.append(button);
     });
-    if (!entries.childElementCount) entries.textContent = '复制选区后会保留最近 8 条，本次会话有效。';
   };
   details.addEventListener('toggle', refresh);
   const refreshModes=()=>modes.querySelectorAll('button').forEach((item,index)=>item.setAttribute('aria-pressed',String(['replace','add','subtract'][index]===mode.value)));

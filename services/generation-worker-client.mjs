@@ -22,7 +22,7 @@
  * 纯逻辑、可注入 WorkerCtor —— node --test 里用假 Worker 直接验证取消与陈旧语义。
  */
 
-import { decodeGenerationResult, isEncodedGenerationResult } from "./generation-result-codec.mjs";
+import { decodeGenerationResult, isEncodedGenerationResult } from "./generation-result-codec.mjs?v=20261111-large-grid-1";
 
 /** 取消导致的失败。调用方据此区分「失败」与「用户主动取消」。 */
 export class GenerationCancelledError extends Error {
@@ -40,7 +40,7 @@ export class GenerationStaleError extends Error {
   }
 }
 
-export const DEFAULT_GENERATION_WORKER_URL = "./services/generation.worker.mjs?v=20261014-fusion-production-1";
+export const DEFAULT_GENERATION_WORKER_URL = "./services/generation.worker.mjs?v=20261111-large-grid-1";
 
 /**
  * @param {object} [options]
@@ -95,7 +95,7 @@ export function createGenerationWorkerClient({
 
       if (message.type === "progress") {
         // 进度只喂给「当前正在等的那一个」。过期的进度直接丢。
-        if (pending && pending.requestId === requestId) pending.onProgress?.(message.phase);
+        if (pending && pending.requestId === requestId) pending.onProgress?.(message.phase,message.progress);
         return;
       }
 

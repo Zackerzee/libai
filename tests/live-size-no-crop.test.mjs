@@ -24,7 +24,7 @@ test('directional canvas expansion remains independent and preserves every exist
 });
 test('live slider cannot select the cropping resize mode',()=>{
  const text=readFileSync(new URL('../ui/workspace.js',import.meta.url),'utf8');
- const handler=text.slice(text.indexOf("$('#ws-live-size-range').addEventListener('input'"),text.indexOf("$('#ws-live-size-range').addEventListener('change'"));
+ const handler=text.slice(text.indexOf('function finishLiveSize()'),text.indexOf("$('#ws-live-size-range').addEventListener('change'"));
  assert.match(handler,/mode:'pattern'/);assert.doesNotMatch(handler,/resizeValue\('ws-resize-mode'\)/);
  assert.match(handler,/patternSource:liveSizeSource/);
 });

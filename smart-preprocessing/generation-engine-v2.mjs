@@ -35,6 +35,7 @@ import { extractStrokeMask } from "./stroke-mask.mjs";
 import { detectAnchorColors } from "./accent-protection.mjs";
 import { sampleGridPerceptualV3 } from "./perceptual-sampler-v3.mjs";
 import { isLocalFusionSampler, sampleGridLocalFusion } from './local-fusion-sampler.mjs';
+import { adjustSampledRgba, hasSourceAdjustments } from '../services/source-adjustment-math.mjs';
 import { createSmartColorTolerance } from '../services/smart-color-tolerance.mjs';
 import { paletteIdOf } from '../services/palette-identity.js';
 import { applySmartToleranceBudget, freezeToleranceBaseline, smartToleranceBaselineRevision, SMART_TOLERANCE_ALGORITHM_VERSION } from '../services/smart-tolerance-budget.mjs';
@@ -342,6 +343,21 @@ export function generateV2({ source, width, height, palette, options = {}, lab =
     ? sampleGridAdaptive(samplingSource, width, height, { preset: samplingPreset, autoProfile: samplingPreset === "auto", ...samplingConfig })
     : sampleGrid(samplingSource, width, height, { mode: cfg.sampling, ...samplingConfig });
   timing.sampling = Math.round(performance.now() - tSampling);
+  // Match Hon-Wong's post-sampling adjustment stage. Never feed adjusted output
+  // into a later evaluation or alter sampler caches / original feature evidence.
+  if (hasSourceAdjustments(options.sourceAdjustments)) {
+    const rgba = new Float32Array(width * height * 4);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const rgb = sampled.colors[y][x], i = (y * width + x) * 4;
+      if (rgb) { rgba[i] = rgb.r; rgba[i+1] = rgb.g; rgba[i+2] = rgb.b; rgba[i+3] = 255; }
+    }
+    const adjusted = adjustSampledRgba(rgba, width, height, options.sourceAdjustments);
+    sampled.colors = sampled.colors.map((row, y) => row.map((rgb, x) => {
+      if (!rgb) return null;
+      const i = (y * width + x) * 4;
+      return {...rgb, r: adjusted[i], g: adjusted[i+1], b: adjusted[i+2]};
+    }));
+  }
   const resolvedMode = sampled.resolvedMode;
   if (inspector) inspector.stages.S2 = { colors: sampled.colors.map(row => row.map(color => color ? { ...color } : null)) };
 
@@ -630,6 +646,17 @@ export function generateV2({ source, width, height, palette, options = {}, lab =
   for (const record of cleanupRecords) cleanupMap[record.y * width + record.x] = 1;
 
   const diagnostics = {
+    // Lightweight replay recipe, not an inspector image/grid snapshot. The
+    // background worker decodes the same processed input and reuses our helpers.
+    optimizationSourceDescriptor: {
+      version: 1, engine: 'v2.5',
+      sourceSize: { width: source.width, height: source.height },
+      samplingSize: { width: samplingSource.width, height: samplingSource.height },
+      cropBox: subjectCropDiag?.box ? { ...subjectCropDiag.box } : null,
+      transparentFill: cfg.transparentFill ?? null,
+      sourceAdjustments: Object.fromEntries(['brightness', 'contrast', 'saturation', 'hue', 'gamma', 'sharpen']
+        .map(key => [key, options.sourceAdjustments?.[key] ?? (key === 'gamma' ? 1 : 0)])),
+    },
     experimentalSampler: options.experimentalSampler === "perceptual-v3" || isLocalFusionSampler(options.experimentalSampler) ? sampled.diagnostics : null,
     specularMask: sampled.specularMask || null,
     shadowAnchorMask: sampled.shadowAnchorMask || null,

@@ -1,11 +1,12 @@
 /** Opt-in raw sampling only: palette matching and cleanup remain owned by V2. */
 import { downsample } from '../src/algorithms/pindou-full/quantize.mjs';
 import { cellBounds, extractCellFeatures, SamplingMode, SamplingModeIndex } from './sampling-engine-v2.mjs';
+import { sampleContourLines } from './contour-line-sampler.mjs';
 import { samplePixelArtFixer } from './pixel-art-fixer-sampler.mjs';
-import { sampleImageToPixel } from './image-to-pixel-sampler.mjs';
+import { sampleImageToPixel } from './image-to-pixel-sampler.mjs?v=20261110-width-5000';
 
 export const LOCAL_FUSION_SAMPLERS = Object.freeze(['area', 'nearest', 'dominant', 'edge', 'dpid', 'ssim'].map(mode => `fusion-pindou-${mode}`));
-export const EXTERNAL_PIXEL_SAMPLERS = Object.freeze(['fusion-pixel-art-fixer','fusion-image-to-pixel']);
+export const EXTERNAL_PIXEL_SAMPLERS = Object.freeze(['fusion-pixel-art-fixer','fusion-image-to-pixel','fusion-contour-lines']);
 export function isLocalFusionSampler(name) { return LOCAL_FUSION_SAMPLERS.includes(name) || EXTERNAL_PIXEL_SAMPLERS.includes(name); }
 
 export function sampleGridLocalFusion(source, width, height, name, config = {}) {
@@ -15,7 +16,7 @@ export function sampleGridLocalFusion(source, width, height, name, config = {}) 
   const alphaThreshold = config.extraction?.alphaThreshold ?? 8;
   const nativeMode = external ? name.slice('fusion-'.length) : name.slice('fusion-pindou-'.length);
   // Native texture default = 100 / 100. No native remap/refine/adjust runs here.
-  const externalResult = external ? (name === 'fusion-pixel-art-fixer' ? samplePixelArtFixer : sampleImageToPixel)(source,width,height,{alphaThreshold}) : null;
+  const externalResult = external ? (name === 'fusion-contour-lines' ? sampleContourLines : name === 'fusion-pixel-art-fixer' ? samplePixelArtFixer : sampleImageToPixel)(source,width,height,{alphaThreshold}) : null;
   const rgba = externalResult?.rgba ?? downsample(source.data, source.width, source.height, width, height, nativeMode, 1);
   const colors = [], features = [];
   // Cleanup recognizes only the established V2 numeric categories. Advanced

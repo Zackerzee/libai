@@ -50,7 +50,7 @@ export const SIZE_ABSOLUTE_FROM = SIZE_AUTHORITY.GRID_DETECTION;
 /** 图纸格数的合法区间。与 generation-request.mjs 的 10–500 不同：那里是**生成**约束，
  *  这里是**图纸**约束 —— 一个 1 格宽的图纸是合法的，只是不能拿去生成。 */
 export const SIZE_DIMENSION_MIN = 1;
-export const SIZE_DIMENSION_MAX = 500;
+export const SIZE_DIMENSION_MAX = 5000;
 
 export const SIZE_AUTHORITY_LABELS = Object.freeze({
   [SIZE_AUTHORITY.UNRESOLVED]: "未解析",
@@ -192,7 +192,7 @@ export function normalizeSourceDimensions(input) {
   if (!isSizeAuthority(authority) || authority === SIZE_AUTHORITY.UNRESOLVED) return null;
   const width = clampDimension(input.width);
   const height = clampDimension(input.height);
-  if (width == null || height == null) return null;
+  if (width == null || height == null || width * height > 25_000_000) return null;
   return Object.freeze({ width, height, authority, source: String(input.source || "") });
 }
 

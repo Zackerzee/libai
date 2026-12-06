@@ -1,3 +1,4 @@
+import {compactGridData} from './compact-grid.mjs';
 export const PATTERN_QUALITY = Object.freeze({ standard: 16, high: 24, ultra: 32 });
 
 export function relativeLuminance(rgb = [255, 255, 255]) {
@@ -18,6 +19,11 @@ export function patternPixelSize(grid, cellSize, header = 132, footer = 120) {
 }
 
 export function usageFromGrid(grid) {
+  const compact=compactGridData(grid);
+  if(compact){const counts=new Uint32Array(compact.palette.length),usage=new Map();for(const index of compact.indices)if(index>=0)counts[index]++;
+    compact.palette.forEach((cell,index)=>{if(!counts[index])return;const id=cell.paletteId||cell.code;if(!usage.has(id))usage.set(id,{paletteId:id,code:cell.code||id,rgb:cell.rgb||[255,255,255],count:0});usage.get(id).count+=counts[index];});
+    return [...usage.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
+  }
   const usage = new Map();
   for (const row of grid) for (const cell of row) if (cell) {
     const id = cell.paletteId || cell.code;

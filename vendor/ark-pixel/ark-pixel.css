@@ -1,0 +1,7 @@
+@font-face {
+  font-family: "Ark Pixel 12px Monospaced zh_hans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./ark-pixel-12px-monospaced-zh_hans.ttf.woff2") format("woff2");
+}

@@ -1,7 +1,9 @@
+import { refinePaletteBounded } from './refine-palette-bounded.mjs?v=20261110-memory-budget';
 import C from './color.mjs';
 import Q from './quantize.mjs';
-import { normalizePindouConfig } from './config.mjs';
+import { normalizePindouConfig } from './config.mjs?v=20261110-width-5000';
 import { createPindouSource } from './source.mjs';
+import { adjustSampledRgba } from '../../../services/source-adjustment-math.mjs';
 
 /** Pinned upstream compute() math; host effects replaced by returned result. */
 export function runPindouPipeline({source,palette,config={}}, {canvasFactory,onStage}={}) {
@@ -25,7 +27,8 @@ export function runPindouPipeline({source,palette,config={}}, {canvasFactory,onS
  let grid=stage('sampling',()=>Q.downsample(fit.data,fit.w,fit.h,gw,gh,opts.sampleMode,opts.texture/100));
  grid=stage('mosaic',()=>Q.mosaic(grid,gw,gh,opts.mosaic));
  stage('adjust',()=>Q.adjust(grid,opts));
- if(opts.sharpen>0)grid=stage('sharpen',()=>Q.sharpen(grid,gw,gh,opts.sharpen));
+ // Same opaque 3x3 reference kernel; ignore hidden RGB at transparent PNG edges.
+ if(opts.sharpen>0)grid=stage('sharpen',()=>opts.alphaSafeSharpen===true?adjustSampledRgba(grid,gw,gh,{sharpen:opts.sharpen}):Q.sharpen(grid,gw,gh,opts.sharpen));
  const want=Math.min(opts.colors,pal.length);
  let sub=stage('quantize',()=>{
   if(opts.algo==='direct'){
@@ -41,7 +44,7 @@ export function runPindouPipeline({source,palette,config={}}, {canvasFactory,onS
  });
  if(!sub.length && opts.algo!=='direct')return {w:gw,h:gh,idx:new Int32Array(gw*gh).fill(-1),sub:[],counts:[],total:0,config:opts,metrics:{...metrics,totalMs:performance.now()-start,intermediatePixels:fit.w*fit.h},empty:true};
  if(!sub.length)sub=[pal[0]];
- sub=stage('refinePalette',()=>Q.refinePalette(grid,gw,gh,pal,sub,want,opts.alphaTh));
+ sub=stage('refinePalette',()=>(gw*gh>250_000?refinePaletteBounded:Q.refinePalette)(grid,gw,gh,pal,sub,want,opts.alphaTh));
  const idx=stage('remap',()=>Q.remap(grid,gw,gh,sub,{dither:opts.dither,amount:opts.ditherAmt/100,alphaTh:opts.alphaTh}));
  const counts=new Array(sub.length).fill(0);let total=0;
  for(let n=0;n<idx.length;n++)if(idx[n]>=0){counts[idx[n]]++;total++;}

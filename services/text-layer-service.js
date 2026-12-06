@@ -1,3 +1,6 @@
+import { paletteIdOf } from './palette-identity.js';
+import { gradientProgress, gradientDegrees } from './bead-gradient.mjs';
+import {isCompactGrid,cloneCompactGrid} from './compact-grid.mjs';
 /**
  * 文字素材图层 —— 把一段文字栅格化成「哪些豆格该上色」。
  *
@@ -19,9 +22,8 @@
  */
 
 /**
- * 字体表。除「复古像素」用站点自带的本地字体（OFL-1.1，见 vendor/fusion-pixel/）外，
- * 其余一律走**系统字体栈**，不引入任何外部字体依赖——
- * 这个站点全程不依赖境外 CDN 兜底，为了一个文字功能再加一份 web font 不划算。
+ * 字体表。Fusion Pixel 与 Ark Pixel 使用本站字体资源，其余使用系统字体栈。
+ * 不把字体请求发送到第三方 CDN。
  * 非 macOS 平台上这些中文字体名会落空，浏览器按栈顺序回退到后面的通用族，仍能正常显示。
  */
 import * as pixelBundle from "../vendor/creative-tools/bead-text-tool.js";
@@ -31,12 +33,13 @@ export function textLayerValidationMessage(layer) {
   const font = pixelText?.getBitmapFont?.(layer?.font);
   if (!font || layer?.rasterGrid) return '';
   const missing = pixelText.findUnsupportedChars(font, String(layer.text || ''));
-  return missing.length ? `此点阵字体缺少：${missing.join(' ')}。中文请选择复古像素、系统字体或导入本地字体。` : '';
+  return missing.length ? `此点阵字体缺少：${missing.join(' ')}。中文请选择缝合像素、方舟像素、系统字体或导入本地字体。` : '';
 }
 
 export const TEXT_FONTS = [
   { id: "system", label: "系统默认", stack: 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif' },
-  { id: "pixel", label: "复古像素", stack: '"Fusion Pixel 12px Monospaced Simplified Chinese", ui-monospace, Menlo, monospace' },
+  { id: "pixel", label: "缝合像素 Fusion Pixel", family: "Fusion Pixel 12px Monospaced Simplified Chinese", stack: '"Fusion Pixel 12px Monospaced Simplified Chinese", ui-monospace, Menlo, monospace' },
+  { id: "ark-pixel", label: "方舟像素 Ark Pixel", family: "Ark Pixel 12px Monospaced zh_hans", stack: '"Ark Pixel 12px Monospaced zh_hans", "Fusion Pixel 12px Monospaced Simplified Chinese", ui-monospace, monospace' },
   { id: "cute", label: "可爱卡通", stack: '"Yuanti SC", "Hiragino Maru Gothic ProN", "PingFang SC", system-ui, sans-serif' },
   { id: "bold", label: "硬朗粗体", stack: '"PingFang SC Semibold", "Microsoft YaHei", system-ui, sans-serif', weight: 800 },
   { id: "serif", label: "优雅衬线", stack: '"Songti SC", "SimSun", "Times New Roman", serif' },
@@ -64,7 +67,7 @@ export function createTextLayer(overrides = {}) {
   return {
     id: `text-${Date.now().toString(36)}-${seq}`,
     text: "新文字素材",
-    font: "system",
+    font: "pixel",
     fontFamily: "",
     fontData: "",
     locked: false,
@@ -74,6 +77,7 @@ export function createTextLayer(overrides = {}) {
     italic: false,
     scale: 100,
     spacing: 0,
+    spacingMode: "standard", cellHeight: 0, outlineWidth: 0, outlineHex: "#fff1a8", outlinePaletteId: "",
     writingMode: "horizontal",
     lineHeight: 1.18,
     colorMode: "solid",
@@ -119,19 +123,82 @@ export function fontCss(layer, sizePx) {
 }
 
 const registeredFontData = new Map();
+const fontRequests = new WeakMap();
+const readyFonts = new Set();
+const fontDataVersions = new Map();
+let nextFontDataVersion = 0;
+export function clearTextRasterCache() { cache.clear(); }
+
+function fontDataVersion(layer) {
+  const data = String(layer?.fontData || '');
+  if (!data) return '';
+  const family = String(layer?.fontFamily || layer?.font || '');
+  const previous = fontDataVersions.get(family);
+  if (previous?.data === data) return previous.version;
+  if (!fontDataVersions.has(family) && fontDataVersions.size >= 8)
+    fontDataVersions.delete(fontDataVersions.keys().next().value);
+  const version = ++nextFontDataVersion;
+  // Keep one source string reference per active font, never join a megabyte
+  // base64 payload into every text/style cache key.
+  fontDataVersions.set(family, { data, version });
+  return version;
+}
+
+function fontRequestKey(layer) {
+  return [layer?.font, layer?.fontFamily, fontDataVersion(layer), layer?.bold, layer?.italic, String(layer?.text || '')].join('\u0001');
+}
+
+/** Wait before a destructive raster commit: a fallback font is not a successful
+ * load of an installed pixel font. Actual text selects all required CJK subsets. */
+export async function ensureTextFontReady(layer, { fontSet = globalThis.document?.fonts, timeoutMs = 15000 } = {}) {
+  if (layer?.rasterGrid || pixelText?.getBitmapFont?.(layer?.font) || !String(layer?.text || '').trim()) return true;
+  const font = fontFor(layer?.font), custom = String(layer?.fontFamily || '').trim();
+  if (!font.family && !custom) return true;
+  if (custom && !layer?.fontData) return true; // Installed OS font, not a web face.
+  if (!fontSet?.load) return true; // Server-side raster tests have no FontFaceSet.
+  const key = fontRequestKey(layer);
+  if (fontSet === globalThis.document?.fonts && readyFonts.has(key)) return true;
+  if (!fontRequests.has(fontSet)) fontRequests.set(fontSet, new Map());
+  const requests = fontRequests.get(fontSet);
+  if (requests.has(key)) return requests.get(key);
+  ensureUploadedFont(layer);
+  const family = custom || font.family;
+  const css = `${layer?.italic ? 'italic ' : ''}${layer?.bold ? 700 : 400} 16px ${JSON.stringify(family)}`;
+  const text = String(layer.text || '');
+  let timer;
+  const promise = Promise.race([
+    Promise.resolve().then(() => fontSet.load(css, text)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('字体加载超时，请重试后再锁定文字')), timeoutMs); }),
+  ]).then(faces => {
+    const normal = value => String(value || '').replace(/^['"]|['"]$/g, '').trim();
+    if (!faces?.some(face => normal(face.family) === family))
+      throw new Error('像素字体尚未加载，未将替代字体写入豆格');
+    if (fontSet === globalThis.document?.fonts) {
+      if (readyFonts.size >= CACHE_LIMIT) readyFonts.clear();
+      readyFonts.add(key);
+    }
+    clearTextRasterCache();
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined')
+      window.dispatchEvent(new CustomEvent('libms:text-font-loaded', { detail: { family: custom || font.family } }));
+    return true;
+  }).finally(() => { clearTimeout(timer); requests.delete(key); });
+  requests.set(key, promise);
+  return promise;
+}
+
 function ensureUploadedFont(layer) {
   const family = String(layer?.fontFamily || "").trim(), data = String(layer?.fontData || "");
   if (!family || !data || typeof FontFace === "undefined" || !globalThis.document?.fonts || registeredFontData.get(family) === data) return;
-  if (document.fonts.check(`16px ${JSON.stringify(family)}`)) { registeredFontData.set(family, data); return; }
   registeredFontData.set(family, data);
   try {
     const face = new FontFace(family, `url(${JSON.stringify(data)})`);
     document.fonts.add(face);
     face.load().then(() => {
       cache.clear();
-      window.dispatchEvent(new CustomEvent("libms:text-font-loaded", { detail: { family } }));
-    }).catch(() => registeredFontData.delete(family));
-  } catch { registeredFontData.delete(family); }
+      if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined')
+        window.dispatchEvent(new CustomEvent("libms:text-font-loaded", { detail: { family } }));
+    }).catch(() => { if (registeredFontData.get(family) === data) registeredFontData.delete(family); });
+  } catch { if (registeredFontData.get(family) === data) registeredFontData.delete(family); }
 }
 
 let scratch = null;
@@ -139,6 +206,61 @@ function scratchCanvas(width, height) {
   if (!scratch) scratch = document.createElement("canvas");
   if (scratch.width !== width || scratch.height !== height) { scratch.width = width; scratch.height = height; }
   return scratch;
+}
+
+// Keep a skyline of occupied cells on each scan line, including earlier
+// glyphs that extend past their neighbour. Explicit spaces reserve a gap.
+function packGlyphs(glyphs, vertical, spacing, spaceWidth) {
+  const edge = new Map();
+  let end = 0, minimum = 0;
+  const positions = glyphs.map(cells => {
+    if (!cells.length) {
+      minimum = Math.max(minimum, end) + spaceWidth;
+      return minimum;
+    }
+    const left = new Map();
+    let start = Infinity;
+    for (const {x,y} of cells) {
+      const axis = vertical ? y : x, row = vertical ? x : y;
+      start = Math.min(start, axis);
+      left.set(row, Math.min(left.get(row) ?? Infinity, axis));
+    }
+    let shift = Math.max(minimum, end - spaceWidth) - start;
+    for (const [row, first] of left) {
+      if (edge.has(row)) shift = Math.max(shift, edge.get(row) + 1 + Math.max(0, spacing + 1) - first);
+    }
+    for (const {x,y} of cells) {
+      const axis = (vertical ? y : x) + shift, row = vertical ? x : y;
+      edge.set(row, Math.max(edge.get(row) ?? -Infinity, axis));
+      end = Math.max(end, axis + 1);
+    }
+    minimum = start + shift + 1;
+    return shift;
+  });
+  return {positions, length: Math.max(end, minimum)};
+}
+
+function glyphReader(layer, size) {
+  const canvas = document.createElement("canvas");
+  const center = size + 2;
+  canvas.width = canvas.height = center * 2;
+  const ctx = canvas.getContext("2d", {willReadFrequently:true});
+  ctx.font = fontCss(layer,size);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const glyphs = new Map();
+  return char => {
+    if (glyphs.has(char)) return glyphs.get(char);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillText(char,center,center);
+    const {data} = ctx.getImageData(0,0,canvas.width,canvas.height);
+    const cells = [];
+    for (let i=0; i<data.length; i+=4) {
+      if (data[i+3] >= INK_ALPHA) cells.push({x:(i/4)%canvas.width-center,y:Math.floor(i/4/canvas.width)-center});
+    }
+    glyphs.set(char,cells);
+    return cells;
+  };
 }
 
 /**
@@ -165,7 +287,7 @@ export function rasterizeText(layer, gridWidth, gridHeight, options = {}) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return empty;
 
-  const size = Math.max(3, Math.round(baseFontSize(width, height) * (Number(layer.scale) || 100) / 100));
+  const size = Math.max(3, Math.round(Number(layer.cellHeight) || baseFontSize(width, height) * (Number(layer.scale) || 100) / 100));
   const lineHeight = Math.max(size, Math.round(size * (Number(layer.lineHeight) || LINE_HEIGHT_RATIO)));
   const lines = text.split("\n");
 
@@ -180,11 +302,21 @@ export function rasterizeText(layer, gridWidth, gridHeight, options = {}) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#000000";
+  const readGlyph = layer.spacingMode === "tight" && size <= 512 ? glyphReader(layer,size) : null;
+  if (readGlyph && "letterSpacing" in ctx) ctx.letterSpacing = "0px";
   let widest = 0;
   lines.forEach((line, index) => {
     const offset = (index - (lines.length - 1) / 2) * lineHeight;
     const chars = [...line], spacing = Number(layer.spacing) || 0;
-    if (layer.writingMode === "vertical") {
+    if (readGlyph) {
+      const vertical = layer.writingMode === "vertical";
+      const packed = packGlyphs(chars.map(readGlyph),vertical,spacing,Math.ceil(size/3));
+      chars.forEach((char,i) => {
+        const pos = packed.positions[i] - Math.round(packed.length/2);
+        ctx.fillText(char,vertical ? -offset : pos,vertical ? pos : offset);
+      });
+      widest = Math.max(widest,packed.length);
+    } else if (layer.writingMode === "vertical") {
       chars.forEach((char, row) => ctx.fillText(char, -offset, (row - (chars.length - 1) / 2) * (size + spacing)));
       widest = Math.max(widest, chars.length * (size + spacing));
     } else if (spacing && !("letterSpacing" in ctx)) {
@@ -248,6 +380,28 @@ function decorateTextCells(layer, textCells, width, height, measuredWidth, measu
     }
     addLayer("border", layer.borderHex, layer.borderOpacity, border);
   }
+  const radius = Math.min(4, Math.max(0, Math.round(Number(layer.outlineWidth) || 0)));
+  const outer = radius ? Math.min(4, Math.max(0, Math.round(Number(layer.outerWidth) || 0))) : 0;
+  if (radius) {
+    const occupied = new Set(textCells.map(({x,y}) => y*width+x));
+    function expand(seed, radius) {
+    const outline = [];
+    for (const cell of seed) {
+      for (let y=Math.max(0,cell.y-radius); y<=Math.min(height-1,cell.y+radius); y++) {
+        for (let x=Math.max(0,cell.x-radius); x<=Math.min(width-1,cell.x+radius); x++) {
+          const key = y*width+x;
+          if (occupied.has(key)) continue;
+          occupied.add(key);
+          outline.push({x,y});
+        }
+      }
+    }
+    return outline;
+    }
+    const outline = expand(textCells,radius);
+    if (outer) addLayer("outer",layer.outerHex || "#473565",100,expand(outline,outer));
+    addLayer("outline",layer.outlineHex || "#fff1a8",100,outline);
+  }
   layers.push(...textPaintGroups(layer, textCells));
   const merged = new Map();
   for (const paintLayer of layers) for (const cell of paintLayer.cells) merged.set(`${cell.x},${cell.y}`, cell);
@@ -255,15 +409,28 @@ function decorateTextCells(layer, textCells, width, height, measuredWidth, measu
 }
 
 function textPaintGroups(layer, cells) {
-  const stops = Array.isArray(layer.gradientStops) ? layer.gradientStops.filter(stop => parseHex(stop.hex)) : [];
+  const ramp = Array.isArray(layer.gradientRamp) ? layer.gradientRamp.filter(stop => parseHex(stop?.hex)) : [];
+  const stops = ramp.length >= 2 ? ramp : Array.isArray(layer.gradientStops) ? layer.gradientStops.filter(stop => parseHex(stop?.hex)) : [];
   if (layer.colorMode !== "gradient" || stops.length < 2 || !cells.length) return [{ role: "text", color: layer.textHex || "", paletteId: layer.paletteId, code: layer.color, opacity: 1, cells }];
   // Work in unrotated text coordinates: rotating a layer rotates its gradient too.
   const angle = -(Number(layer.rotation) || 0) * Math.PI / 180;
-  const local = cells.map(({ x, y }) => ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) }));
-  const projection = local.map(({ x, y }) => layer.gradientDirection === "vertical" ? y : layer.gradientDirection === "diagonal" ? x + y : x);
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const degrees = (gradientDegrees(layer) % 360 + 360) % 360;
+  const radians = degrees * Math.PI / 180;
+  const dx = Math.cos(radians), dy = Math.sin(radians);
+  const projection = cells.map(cell => {
+    const x = cell.x * cos - cell.y * sin, y = cell.x * sin + cell.y * cos;
+    // Preserve exact boundary ties for the original three directions.
+    if (degrees === 0) return x;
+    if (degrees === 90) return y;
+    if (degrees === 45) return x + y;
+    if (degrees === 180) return -x;
+    if (degrees === 270) return -y;
+    return x * dx + y * dy;
+  });
   const min = projection.reduce((a, b) => Math.min(a, b), Infinity), span = projection.reduce((a, b) => Math.max(a, b), -Infinity) - min || 1;
   const groups = stops.map(stop => ({ role: "text", color: stop.hex, paletteId: stop.paletteId, code: stop.code, opacity: 1, cells: [] }));
-  cells.forEach((cell, i) => groups[Math.min(stops.length - 1, Math.round((projection[i] - min) / span * (stops.length - 1)))].cells.push(cell));
+  cells.forEach((cell, i) => groups[Math.min(stops.length - 1, Math.round(gradientProgress((projection[i] - min) / span, layer.gradientEase) * (stops.length - 1)))].cells.push(cell));
   return groups.filter(group => group.cells.length);
 }
 
@@ -310,15 +477,31 @@ function rasterizeBitmap(layer, font, width, height) {
   const lines = String(layer.text).split("\n"), spacing = font.spacing + (Number(layer.spacing) || 0);
   const advance = Math.max(1, font.gw + spacing), lineAdvance = Math.max(font.gh, Math.round(font.gh * (Number(layer.lineHeight) || 1.18)));
   const longest = Math.max(...lines.map(line => [...line].length)), vertical = layer.writingMode === "vertical";
-  const w = vertical ? (lines.length - 1) * lineAdvance + font.gw : Math.max(0, longest - 1) * advance + font.gw;
-  const h = vertical ? Math.max(0, longest - 1) * (font.gh + spacing) + font.gh : (lines.length - 1) * lineAdvance + font.gh;
-  const source = [];
-  lines.forEach((line, index) => [...line].forEach((char, col) => {
-    const glyph = font.glyphs[char] || font.glyphs[char.toUpperCase()];
-    if (!glyph) return;
-    glyph.forEach((row, y) => [...String(row)].forEach((bit, x) => { if (bit === "1" || bit === "#") source.push({ x: x + (vertical ? index * lineAdvance : col * advance), y: y + (vertical ? col * (font.gh + spacing) : index * lineAdvance) }); }));
+  const scale = Number(layer.cellHeight)>0 ? Number(layer.cellHeight)/font.gh : Math.max(.1, (Number(layer.scale) || 100) / 100);
+  const glyphRows = lines.map(line => [...line].map(char => {
+    const glyph = font.glyphs[char] || font.glyphs[char.toUpperCase()] || [];
+    const cells = [];
+    glyph.forEach((row,y) => [...String(row)].forEach((bit,x) => {
+      if (bit === "1" || bit === "#") cells.push({x,y});
+    }));
+    return cells;
   }));
-  const scale = Math.max(.1, (Number(layer.scale) || 100) / 100), cells = transformLocalCells(source, layer, width, height, w, h, scale);
+  const packed = layer.spacingMode === "tight"
+    ? glyphRows.map(row => packGlyphs(row,vertical,Number(layer.spacing)||0,Math.ceil(font.gw/2)))
+    : null;
+  const length = packed && Math.max(...packed.map(line => line.length));
+  const w = vertical ? (lines.length - 1) * lineAdvance + font.gw : length ?? (Math.max(0, longest - 1) * advance + font.gw);
+  const h = vertical ? (length ?? (Math.max(0, longest - 1) * (font.gh + spacing) + font.gh)) : (lines.length - 1) * lineAdvance + font.gh;
+  const source = [];
+  glyphRows.forEach((row,index) => row.forEach((glyph,col) => {
+    const pos = packed ? packed[index].positions[col] + Math.floor((length-packed[index].length)/2)
+      : col * (vertical ? font.gh + spacing : advance);
+    for (const {x,y} of glyph) source.push({
+      x:x+(vertical ? index*lineAdvance : pos),
+      y:y+(vertical ? pos : index*lineAdvance)
+    });
+  }));
+  const cells = transformLocalCells(source,layer,width,height,w,h,scale);
   return decorateTextCells(layer, cells, width, height, w * scale, h * scale);
 }
 
@@ -330,10 +513,19 @@ const cache = new Map();
 const CACHE_LIMIT = 48;
 export function rasterizeTextCached(layer, gridWidth, gridHeight) {
   if (!layer) return { cells: [], width: 0, height: 0 };
+  const needsFont = (layer.fontFamily ? layer.fontData : fontFor(layer.font).family) && !layer.rasterGrid
+    && !pixelText?.getBitmapFont?.(layer.font) && globalThis.document?.fonts?.load;
+  if (needsFont && !readyFonts.has(fontRequestKey(layer))) {
+    ensureTextFontReady(layer).catch(() => {});
+    // Preview may temporarily use fallback, but never cache it as final glyphs.
+    return rasterizeText(layer, gridWidth, gridHeight);
+  }
   const key = [
+    layer.outerWidth, layer.outerHex, layer.outerPaletteId, layer.spacingMode, layer.cellHeight, layer.outlineWidth, layer.outlineHex, layer.outlinePaletteId,
     layer.text, layer.font, layer.bold, layer.italic, layer.scale, layer.spacing, layer.rotation,
+    layer.gradientAngle, layer.gradientEase, JSON.stringify(layer.gradientRamp),
     layer.writingMode, layer.lineHeight, layer.colorMode, layer.gradientDirection, JSON.stringify(layer.gradientStops), JSON.stringify(layer.rasterGrid), layer.paletteId, layer.color,
-    layer.x, layer.y, layer.fontFamily, layer.fontData, layer.textHex, layer.shadowEnabled, layer.shadowHex, layer.shadowStrength,
+    layer.x, layer.y, layer.fontFamily, fontDataVersion(layer), layer.textHex, layer.shadowEnabled, layer.shadowHex, layer.shadowStrength,
     layer.backplateEnabled, layer.backplateHex, layer.backplateOpacity, layer.borderStyle, layer.borderWidth, layer.borderHex, layer.borderOpacity,
     layer.glowEnabled, layer.glowHex, layer.glowStrength, gridWidth, gridHeight,
   ].join("\u0001");
@@ -360,26 +552,32 @@ function closestPaletteColor(hex, palette, fallbackId) {
 }
 
 /** Add locked text layers to an export-only grid copy; the editor's base grid is untouched. */
-export function composeLockedTextGrid(grid, layers = [], palette = [], { rasterize = rasterizeTextCached } = {}) {
+export function composeLockedTextGrid(grid, layers = [], palette = [], { rasterize = rasterizeTextCached, strictMissingColors = false } = {}) {
   if (!Array.isArray(grid) || !grid.length) return grid;
-  const output = grid.map((row) => row.slice());
+  const output = isCompactGrid(grid) ? cloneCompactGrid(grid) : grid.map((row) => row.slice());
   const height = output.length, width = output[0]?.length || 0;
   for (const layer of layers) {
     if (!layer?.locked) continue;
     const { paintLayers, cells } = rasterize(layer, width, height);
     const groups = paintLayers?.length ? paintLayers : [{ role: "text", color: layer.textHex, cells }];
     for (const group of groups) {
+      if (group.opacity !== undefined && Number(group.opacity) <= 0) continue;
       const identity = group.paletteId || (group.role === 'text' ? layer.paletteId : layer[`${group.role}PaletteId`]);
       const explicitIdentity = group.paletteId || group.code;
       const exact = explicitIdentity
-        ? palette.find(color => group.paletteId ? color.paletteId === group.paletteId : color.code === group.code)
-        : identity && palette.find(color => color.paletteId === identity);
+        ? palette.find(color => group.paletteId ? paletteIdOf(color) === group.paletteId : color.code === group.code)
+        : identity && palette.find(color => paletteIdOf(color) === identity);
       // A saved/imported color identity is authoritative: never silently recolor it.
+      if (strictMissingColors && (explicitIdentity || identity) && (!exact || exact.available === false))
+        throw new Error('文字含有当前色卡之外的色号');
       if (explicitIdentity && !exact) continue;
       const target = exact || (group.role === "text" && !layer.textHex
         ? palette.find((color) => color.paletteId === layer.paletteId || color.code === layer.color)
         : closestPaletteColor(group.color || layer.textHex, palette, layer.paletteId || layer.color));
-      if (!target) continue;
+      if (!target || strictMissingColors && target.available === false) {
+        if (strictMissingColors && group.cells?.length) throw new Error('文字含有当前色卡之外的色号');
+        continue;
+      }
       for (const { x, y } of group.cells) if (x >= 0 && x < width && y >= 0 && y < height) output[y][x] = target;
     }
   }

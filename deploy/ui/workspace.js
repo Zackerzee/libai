@@ -1,50 +1,80 @@
+import { analyzePixelGrid } from '../services/pixel-grid-client.mjs';
+import { mountLocalAIBackgroundPanel } from './local-ai-background-panel.mjs';
+import { buildBeadRamp } from '../services/bead-gradient.mjs';
+import { planCreativeMerge } from "../services/creative-merge-plan.mjs";
+import { mountCelShadingPanel } from "./cel-shading-panel.mjs";
+import { createImportPreviewController } from "./import-preview-controller.mjs";
+import { mountCreativeTilesPanel } from "./creative-tiles-panel.mjs";
+import { mountCreativeStagesPanel } from "./creative-stages-panel.mjs";
+import { composeCreativeGrid } from "../services/creative-composition.mjs";
+import { mountCreativeObjectsPanel } from "./creative-objects-panel.mjs";
+import { mountCreativeRampPanel } from "./creative-ramp-panel.mjs";
+import { editablePathSegmentMidpoint, nearestEditablePathSegment, rasterizeEditablePath, splitEditablePathSegment } from "../services/editable-path.mjs?v=20261130-import-overlap";
 import { attachWorkspaceV3Layout } from './workspace-v3-layout.mjs?v=20261013-toolbar-confirm-1';
-import { attachTemplatePanel } from './template-panel.mjs';
+import { attachTemplatePanel } from './template-panel.mjs?v=20261113-fragment-memory-1';
 import { createCreativeToolsPanel } from './creative-tools-panel.mjs';
+import { mountDocumentLibrary } from './document-library.mjs';
+import { mountWorkspaceSchemesPanel } from './workspace-schemes-panel.mjs';
+import { createWorkspaceSchemes } from '../services/workspace-schemes.mjs?v=20261111-large-grid-1';
+import { mountBackgroundOptimizationWorkspace } from './background-optimization-workspace.mjs?v=20261111-large-grid-1';
+import { createPatternImportCommit } from '../services/pattern-import-command.mjs?v=20261111-large-grid-1';
+import { createDocumentWorkbench, createImageDocumentSession } from '../services/workspace-document-session.mjs?v=20261128-faster-open';
+import { createSizeDragPreview, previewDimensions } from './size-drag-preview.mjs';
+import { mountSliderControls } from './slider-controls.mjs';
+import { compactWorkspaceChrome } from './compact-workspace-chrome.mjs';
+import { mountDashedFrames } from './dashed-frames.mjs';
+import { createSplitComparisonController } from './split-comparison-controller.mjs';
+import { attachSectionDisclosures } from './section-disclosure.mjs';
+import { compactInspector } from './compact-inspector.mjs';
+import { createSourcePickCandidates } from './source-pick-candidates.mjs';
+import { mountGenerationToolbar, bindFiveLevelRamp } from './generation-toolbar.mjs';
+import { mountSourcePreprocessToolbar } from './source-preprocess-toolbar.mjs?v=20261110-memory-budget';
+import { createArtworkPreprocess } from '../services/artwork-preprocess.mjs?v=20261111-large-grid-1';
+import {createWorkspaceAutosave} from '../services/workspace-autosave.mjs';
 import { creativePaletteFingerprint, validateCreativeResult } from '../services/creative-tool-result.mjs';
 import { textColorTargetPatch } from '../services/text-color-target.mjs';
 import { bindPindouControls } from './pindou-full-controls.mjs?v=20261014-shared-presets-1';
-import { attachCompactExportPanel } from './export-options-panel.mjs?v=20261013-export-compact-1';
+import { attachCompactExportPanel } from './export-options-panel.mjs?v=20261111-large-grid-1';
 import { attachSelectionContextControls, selectionCombineMode } from './selection-context-controls.mjs';
 import { raw as workspaceIcon } from './workspace-icons.mjs';
-import { closedLassoSelection } from '../services/closed-lasso-selection.mjs';
+import { closedLassoSelection, closedLassoSelectionAsync } from '../services/closed-lasso-selection.mjs?v=20261113-fragment-memory-1';
 import { referencePixelAt, sampleReferencePixel } from '../services/reference-sampling.mjs';
-import { projectStore } from "../state/project-store.js?v=20261015-qr-1";
-import { mirroredTitle, mirroredPreviewGrid } from './export-mirror-preview.mjs?v=20261008-selection-popover-r24';
-import { createGenerationService } from "../services/generation-service.js?v=20261013-birth2";
+import { projectStore } from "../state/project-store.js?v=20261111-large-grid-1";
+import { mirroredTitle, mirroredPreviewGrid } from './export-mirror-preview.mjs?v=20261111-large-grid-1';
+import { createGenerationService } from "../services/generation-service.js?v=20261111-large-grid-1";
 import { attachArtworkBirthController } from './artwork-motion-controller.mjs?v=20261014-motion-toggle-1';
 import { createPaletteService } from "../services/palette-service.js";
 import { attachPaletteBrandCards, paletteKitLabel } from './palette-brand-cards.mjs?v=20261009-compact-r28';
 import { previewEditorColorReduction } from '../services/editor-color-reduction.mjs?v=20261008-selection-popover-r24';
 import { createExportService } from "../services/export-service.js?v=20261010-editor-r45";
-import { createEditorService } from "../services/editor-service.js?v=20261016-outline-overwrite-1";
-import { initTooltip } from './tooltip.mjs';
+import { createEditorService } from "../services/editor-service.js?v=20261202-inner-outline";
+import { initTooltip } from './tooltip.mjs?v=20261111-large-grid-1';
 initTooltip();
 import { BASE_CELL, createViewportService } from "../services/viewport-service.js?v=20261015-dynamic-zoom-1";
-import { createCanvasRenderer, resolveDiagnosticOverlayIssues } from "./canvas-renderer.js?v=20261016-crop-ux-align-1";
-import { rectangularSelection, sameColorSelection, connectedSelection, selectionContains, selectionCells } from "../services/selection-service.js?v=20261008-qa-fixes-r25";
-import { combineSelections } from "../services/selection-combine.mjs?v=20261007-layout";
-import { lassoSelection } from "../services/lasso-selection.mjs?v=20261007-paint-r14";
-import { magicWandSelection, fitSelectionBox, invertSelection as invertSelectionMask, selectAll as selectAllCells, translateSelection } from "../services/shapes-service.js?v=20260918-usage2";
-import { renderSourceTransform, defaultSourceTransform, sourceOutputGeometry, canonicalizeSourceTransform, transformSourceOrientation, renderSourceOrientation } from "../services/source-editor-service.js?v=20261015-source-preprocess-1";
+import { createCanvasRenderer, resolveDiagnosticOverlayIssues, compactGridPreviewPixels } from "./canvas-renderer.js?v=20261130-import-overlap";
+import { rectangularSelection, sameColorSelection, connectedSelection, selectionContains, selectionCells, selectionCellCount } from "../services/selection-service.js?v=20261113-fragment-memory-1";
+import { combineSelections, combineSelectionsAsync } from "../services/selection-combine.mjs?v=20261113-fragment-memory-1";
+import { lassoSelection } from "../services/lasso-selection.mjs?v=20261113-fragment-memory-1";
+import { magicWandSelection, fitSelectionBox, invertSelection as invertSelectionMask, selectAll as selectAllCells, translateSelection } from "../services/shapes-service.js?v=20261113-fragment-memory-1";
+import { renderSourceTransform, defaultSourceTransform, sourceOutputGeometry, canonicalizeSourceTransform, transformSourceOrientation, renderSourceOrientation } from "../services/source-editor-service.js?v=20261113-fragment-memory-1";
 import { createSourceCropController, cropHandlePoints } from './source-crop-controller.mjs';
-import { attachSourceAdjustmentControls } from './source-adjustment-controller.mjs';
+import { attachSourceAdjustmentControls, attachSourceExpansionControls } from './source-adjustment-controller.mjs?v=20261029-expand-1';
 import { GenerationPanel } from "./generation-panel.js?v=20261015-stage3-1";
-import { GridEditorToolbar, SHAPE_TOOLS } from "./grid-editor-toolbar.js?v=20261016-more-tools-removed-1";
-import { detectPixelMultiple, loadImageData } from "./pixel-multiple.js?v=20260923-pixelmultiple";
-import { recommendAutomaticSize, isCurrentSizeSource } from "../services/automatic-generation-size.mjs?v=20261014-fusion97-1";
-import { ZoomControls } from "./zoom-controls.js?v=20261015-dynamic-zoom-1";
+import { GridEditorToolbar, PATH_TOOL_ICON, SHAPE_TOOLS } from "./grid-editor-toolbar.js?v=20261130-import-overlap";
+import { recommendAutomaticSize, isCurrentSizeSource } from "../services/automatic-generation-size.mjs?v=20261127-import-latency";
+import { ZoomControls } from "./zoom-controls.js?v=20261019-compact-dashed-2";
 import { createInspectionState, currentInspectionIssue, setInspectionIssues, startInspection, stopInspection, nextInspectionIssue, previousInspectionIssue, nextInspectionCell, previousInspectionCell } from "../services/inspection-service.js?v=20260929-editor-phase3";
-import { TextPanel, textPaletteChoices } from "./text-panel.js?v=20261014-text-palette-2";
-import { createTextLayer, rasterizeTextCached, layerContainsCell, cellsBox, composeLockedTextGrid, textLayerValidationMessage } from "../services/text-layer-service.js?v=20261013-text-controls-1";
-import { QrPanel } from "./qr-panel.js?v=20261015-qr-1";
+import { TextPanel, textPaletteChoices } from "./text-panel.js?v=20261206-visible";
+import { createTextLayer, rasterizeTextCached, layerContainsCell, cellsBox, composeLockedTextGrid, textLayerValidationMessage, ensureTextFontReady } from "../services/text-layer-service.js?v=20261111-large-grid-1";
+import { createTextGridCommit } from '../services/text-grid-commit.mjs?v=20261111-large-grid-1';
+import { QrPanel } from "./qr-panel.js?v=20261111-large-grid-1";
 // 二维码图层的 query string 必须与 canvas-renderer.js / qr-panel.js 逐字一致：
 // 不一致就是三个模块实例，rasterizeQrCached 的缓存会被拆成三份，
 // createQrLayer 的 seq 也会各自从 0 开始（图层 id 就有了撞车的可能）。
-import { createQrLayer, qrLayerLabel, qrDiagnostics, rasterizeQrCached, composeLockedQrGrid, qrEncoderReady, loadQrEncoder } from "../services/qr-layer-service.js?v=20261015-qr-1";
+import { createQrLayer, qrLayerLabel, qrDiagnostics, rasterizeQrCached, composeLockedQrGrid, qrEncoderReady, loadQrEncoder } from "../services/qr-layer-service.js?v=20261111-large-grid-1";
 import { createInventoryService } from "../services/inventory-service.js?v=20260917-inventory";
-import { moveReference } from "../services/reference-layer-service.js?v=20261016-crop-ux-align-1";
-import { buildRamp, createPaletteMetricCache } from "../services/color-ramp-service.js";
+import { moveReference, snapReference } from "../services/reference-layer-service.js?v=20261016-crop-ux-align-1";
+import { buildRamp, createPaletteMetricCache } from "../services/color-ramp-service.js?v=20261129-creative-ramp";
 import { createOcrService } from "../services/ocr-service.js?v=20260917-inventory";
 import { createLegendRecognitionService } from "../services/legend-recognition-service.js?v=20260917-inventory";
 import { InventoryPanel } from "./inventory-panel.js?v=20260917-inventory";
@@ -60,36 +90,41 @@ import { PALETTE_SERIES_ALL, filterPaletteColors, listPaletteSeries } from "../s
 import { buildActivateColorPatch, buildClearPalettePatch, buildCurrentPalettePatch, buildHighlightOnlyPatch, readCurrentPaletteId } from "../services/current-palette.mjs?v=20261002-stage-b1";
 // Stage B1 §12：用色统计条的数据整形（排序 / 汇总 / 选中项是否仍在图上）。
 import { buildUsageEntries, formatUsageSummary, isUsageEntryPresent, USAGE_SORT_DEFAULT } from "../services/palette-usage-strip.mjs?v=20261002-stage-b1";
-import { buildStructuralDiagnostics } from "../services/structural-diagnostics.js?v=20260929-editor-phase4d";
+import { usageFocusPaletteId, centerUsageCard } from './usage-strip-focus.mjs';
+import { buildStructuralDiagnostics } from "../services/structural-diagnostics.js?v=20261111-large-grid-1";
 import { stableIssueKey, deriveRepairSuggestions, createRepairQueue, createRepairPreview } from "../services/repair-suggestion.js?v=20260929-editor-phase5";
 import { membershipService } from "../services/membership-service.js?v=20260930-membership-v1";
-import { createExportV2Service } from "../services/export-v2-service.js?v=20261008-qa-fixes-r25";
+import { createExportV2Service } from "../services/export-v2-service.js?v=20261111-large-grid-1";
 import { findExteriorBackground } from "../services/exterior-background-service.mjs?v=20261006-poster-transparent";
-import { resizeCanvasGrid, scalePatternNearest, createGridResizeCommand, clampSelectionToBounds, resizeCropInsets, blankBorderInsets, trimBlankBorders, createGridTrimCommand } from "../services/grid-resize-service.js?v=20261016-blank-trim-1";
-import { createAutoDraftService } from "../services/auto-draft-service.js";
+import { resizeCanvasGrid, scalePatternNearest, createGridResizeCommand, clampSelectionToBounds, resizeCropInsets, blankBorderInsets, trimBlankBorders, createGridTrimCommand } from "../services/grid-resize-service.js?v=20261113-fragment-memory-1";
+import { createAutoDraftService } from "../services/auto-draft-service.js?v=20261111-large-grid-1";
 import { touchPair, filterAndSortUsage, readEditorPreference, saveEditorPreference, textFrameControls, hitTextFrameControl, resizedTextScale } from "./editor-interaction.mjs?v=20261010-editor-r31";
-import { createProjectVersionService } from "../services/project-version-service.js";
-import { createEditorCommand, createStructureCommand, createCellCommand } from "../services/editor-command.js";
+import { createProjectVersionService, createIndexedDbVersionStorage } from "../services/project-version-service.js?v=20261111-large-grid-1";
+import { createEditorCommand, createStructureCommand, createCellCommand } from "../services/editor-command.js?v=20261111-large-grid-1";
 import { attachPaletteColorPicker } from "./palette-color-picker.js?v=20261009-color-tools-r29";
 import { createSurfaceManager } from './surface-manager.js';
-import { createCellColorPopover } from "./cell-color-popover.js?v=20261010-editor-r42";
+import { createCellColorPopover } from "./cell-color-popover.js?v=20261019-swatch-contrast-1";
 import { attachUsageWheel } from './usage-wheel.mjs?v=20261008-selection-popover-r24';
 import { colorLabelInk as swatchInk } from './color-label.mjs';
 import { attachUniversalColorPick } from './universal-color-pick.mjs?v=20261010-editor-r45';
 import { canvasWheelZoomFactor } from './canvas-wheel-zoom.mjs?v=20261007-export-unified';
 import { buildColorRecommendationGroups } from "../services/color-recommendations.mjs?v=20261006-compact-colors";
+import { colorNeighborRamp } from './color-neighbor-ramp.mjs';
+import { buildTextGradientPresets, defaultTextGradient } from "../services/text-gradient-presets.mjs?v=20261019-text-gradient-1";
 // Stage B4 P0：长边权威。**query string 必须与 app.js 里那一处逐字一致** ——
 // 不一致就是两个模块实例，`LONG_EDGE_AUTHORITY` 会是两个不同的对象，
 // 「用户点过应用尺寸」这个事实就在一边成立、另一边不成立。
 // 守卫：tests/source-dimensions-wiring.test.mjs 断言所有引用点用同一个 specifier。
-import { LONG_EDGE_AUTHORITY, LONG_EDGE_EVENT, resolveLongEdgeAuthority, shouldAutoWriteLongEdge } from "../services/source-dimensions.mjs?v=20261003-stage-b4";
+import { LONG_EDGE_AUTHORITY, LONG_EDGE_EVENT, resolveLongEdgeAuthority, shouldAutoWriteLongEdge } from "../services/source-dimensions.mjs?v=20261110-width-5000";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
-const colorChip = (color, fallback = "") => color ? `<span class="ws-code-swatch" data-ws-color-pick="${esc(paletteIdOf(color))}" style="background:${esc(color.hex || `rgb(${color.rgb?.join(",")})`)};color:${swatchInk(color)}">${esc(color.code)}</span>` : esc(fallback);
+// --pick-base = 该色块自己的颜色。框色由 CSS 用 color-mix 从这里派生（色块框线语言），
+// 所以每颗 .ws-code-swatch 都必须带上它，否则框会退回兜底灰 #8a8a8a。
+const colorChip = (color, fallback = "") => color ? `<span class="ws-code-swatch" data-ws-color-pick="${esc(paletteIdOf(color))}" style="--pick-base:${esc(color.hex || `rgb(${color.rgb?.join(",")})`)};background:${esc(color.hex || `rgb(${color.rgb?.join(",")})`)};color:${swatchInk(color)}">${esc(color.code)}</span>` : esc(fallback);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 export const WORKAREA_PANELS=Object.freeze({generate:['source','generation'],edit:['color','edit','check','project'],construction:['material','build']});
 export const workareaForPanel=panel=>Object.entries(WORKAREA_PANELS).find(([,panels])=>panels.includes(panel))?.[0]||'edit';
-export const EDIT_OVERLAY_TOOLS=Object.freeze(['select','region','lasso','closed-lasso','selection-move','reference-eyedropper','wand','same','connected','bead','brush','eraser','fill','line','rect','ellipse','heart','diamond','star','text','replace']);
+export const EDIT_OVERLAY_TOOLS=Object.freeze(['select','region','lasso','closed-lasso','selection-move','reference-eyedropper','wand','same','connected','bead','brush','eraser','fill','line','rect','ellipse','heart','diamond','star','path','text','replace']);
 
 const canvasHint = (view) => {
   if(view.mode==='blocks')return '成像仅显示已合并的图纸；文字对象需合并后才进入成像，编辑工具会切回施工图';
@@ -99,12 +134,13 @@ const canvasHint = (view) => {
     baseCell: 20,
     codeThreshold: view.codeVisibilityThreshold,
   });
-  return view.showCodes && !policy.showCodes ? "放大以查看色号" : "拖动画布平移 · 滚轮缩放";
+  return view.showCodes && !policy.showCodes ? "放大以查看色号" : "拖动画布平移，滚轮缩放";
 };
 
 export function mountWorkspace(bridge) {
   // Presentation-only disclosure; tool/grid/selection stay owned by the store.
   let toolParametersOpen = false;
+  let documentTransition = false;
   let openToolMenu = null;
   let selectionUI;
   const combineMode = event => selectionCombineMode(event, selectionUI?.mode());
@@ -149,9 +185,9 @@ export function mountWorkspace(bridge) {
   top.innerHTML = `<div class="ws-brand"><img src="./assets/libms-logo.png" alt="" width="34" height="34"><span><strong>LIBMS Studio</strong><small>by 时里白造物</small></span></div>
     <div class="ws-project-identity"><input class="ws-name" id="ws-project-name" aria-label="作品名称" value="未命名作品" maxlength="40" title="点击编辑作品名称"><span id="ws-project-meta">尚未创建图纸</span><span class="ws-status" id="ws-status">未开始</span></div>
     <span class="ws-topbar-spacer"></span>
-    <div class="ws-history-actions" aria-label="编辑历史"><button type="button" id="ws-undo" aria-label="撤销" title="撤销 · Ctrl/Cmd+Z" disabled>${workspaceIcon('undo')}</button><button type="button" id="ws-redo" aria-label="重做" title="重做 · Ctrl/Cmd+Shift+Z" disabled>${workspaceIcon('redo')}</button></div>
+    <div class="ws-history-actions" aria-label="编辑历史"><button type="button" id="ws-undo" aria-label="撤销" title="撤销，Ctrl/Cmd+Z" disabled>${workspaceIcon('undo')}</button><button type="button" id="ws-redo" aria-label="重做" title="重做，Ctrl/Cmd+Shift+Z" disabled>${workspaceIcon('redo')}</button></div>
     <details class="ws-project-menu"><summary class="ws-button" aria-label="新建或导入项目">新建 / 导入</summary><div class="ws-project-popover" role="menu"><button type="button" id="ws-new-blank" role="menuitem">新建空白图纸<small>从空白画布开始</small></button><button type="button" id="ws-import-again" role="menuitem">导入图片<small>生成新的拼豆图纸</small></button><button type="button" id="ws-import-pattern" role="menuitem">导入现成图纸<small>识别带色号的图纸图片</small></button><button type="button" id="ws-project-import" role="menuitem">打开工程<small>LIBMS / Pixler</small></button></div></details>
-    <input type="file" id="ws-project-file" accept="application/json,.json,.pixler" hidden>
+    <input type="file" id="ws-project-file" accept="application/json,.json,.pixler" multiple hidden>
     <button type="button" class="ws-button" id="ws-save-project">保存工程</button>
     <button type="button" class="ws-button ws-button-primary" id="ws-export" disabled>导出</button>
     <select id="ws-engine" hidden aria-label="生成引擎"><option value="v2.5">融合引擎</option></select>
@@ -241,14 +277,14 @@ export function mountWorkspace(bridge) {
         <div class="ws-section-title">区块切换</div>
         <div class="ws-block-map" id="ws-block-map" role="group" aria-label="区块切换"></div>
         <div class="ws-block-arrows"><button type="button" data-ws-block="prev" aria-label="上一区块">←</button><button type="button" data-ws-block="next" aria-label="下一区块">→</button></div>
-        <div class="ws-section-title">颜色切换 · 当前区块</div>
+        <div class="ws-section-title">颜色切换，当前区块</div>
         <div class="ws-block-colors" id="ws-block-colors" role="group" aria-label="当前区块颜色"></div>
         <div class="ws-block-arrows"><button type="button" data-ws-color="prev" aria-label="上一颜色">↑</button><button type="button" data-ws-color="next" aria-label="下一颜色">↓</button></div>
         <div class="ws-readout" id="ws-build-focus">—</div>
         <button type="button" class="ws-button ws-wide" id="ws-build-reset">显示全部</button>
       </section>
-      <section class="ws-panel" data-ws-inspector="project"><div class="ws-section-title">拼豆规格</div><label class="ws-field">单豆直径<select id="ws-bead-size"><option value="2.6">小豆 · 2.6 mm</option><option value="5">大豆 · 5.0 mm</option></select></label><div class="ws-readout" id="ws-physical-size">—</div><div class="ws-section-title">已有作品</div><div class="ws-project-gallery-slot"></div></section>
-      <section class="ws-panel" data-ws-inspector="source"><div class="ws-section-title">非破坏式原图修整</div><p class="ws-note">在中央原图拖动裁剪。原文件不变，应用后重新生成图纸。</p><label class="ws-field">裁剪比例<select id="ws-source-ratio"><option value="free">自由</option><option>1:1</option><option>4:3</option><option>3:4</option><option>16:9</option><option>9:16</option></select></label><div class="ws-source-buttons"><button type="button" data-ws-source-rotate="-90">左转 90°</button><button type="button" data-ws-source-rotate="90">右转 90°</button><button type="button" data-ws-source-flip="flipX">水平翻转</button><button type="button" data-ws-source-flip="flipY">垂直翻转</button><button type="button" id="ws-source-pick-mode">原图取色</button></div><div id="ws-source-sample" class="ws-source-sample"></div><div class="ws-section-title">画面调整</div>${[["brightness","亮度",-100,100],["contrast","对比度",-100,100],["saturation","饱和度",-100,100],["sharpen","锐化",0,100]].map(([key,label,min,max])=>`<label class="ws-source-slider">${label}<span id="ws-source-${key}-value">0</span><input type="range" data-ws-source-adjust="${key}" min="${min}" max="${max}" value="0"></label>`).join("")}<div class="ws-section-title">扩容画布 · 原图像素</div><div class="ws-expand-grid">${["top","bottom","left","right"].map((side)=>`<label>${{top:"上",bottom:"下",left:"左",right:"右"}[side]}<input type="number" data-ws-source-expand="${side}" min="0" max="500" value="0"></label>`).join("")}</div><label class="ws-field">背景色<input id="ws-source-background" type="color" value="#ffffff"></label><div class="ws-section-title">处理后预览</div><canvas id="ws-source-preview" class="ws-source-preview" aria-label="处理后图片预览"></canvas><div id="ws-source-size" class="ws-note"></div><div class="ws-source-buttons"><button type="button" id="ws-source-reset">恢复原图</button><button type="button" class="ws-button-primary" id="ws-source-apply">应用并生成</button></div></section>
+      <section class="ws-panel" data-ws-inspector="project"><div class="ws-section-title">拼豆规格</div><label class="ws-field">单豆直径<select id="ws-bead-size"><option value="2.6">小豆，2.6 mm</option><option value="5">大豆，5.0 mm</option></select></label><div class="ws-readout" id="ws-physical-size">—</div><div class="ws-section-title">已有作品</div><div class="ws-project-gallery-slot"></div></section>
+      <section class="ws-panel" data-ws-inspector="source"><div class="ws-section-title">原图调整</div><p class="ws-note">在中央原图拖动裁剪。原文件不变，应用后重新生成图纸。</p><label class="ws-field">裁剪比例<select id="ws-source-ratio"><option value="free">自由</option><option>1:1</option><option>4:3</option><option>3:4</option><option>16:9</option><option>9:16</option></select></label><div class="ws-source-buttons"><button type="button" data-ws-source-rotate="-90">左转 90°</button><button type="button" data-ws-source-rotate="90">右转 90°</button><button type="button" data-ws-source-flip="flipX">水平翻转</button><button type="button" data-ws-source-flip="flipY">垂直翻转</button><button type="button" id="ws-source-pick-mode">原图取色</button></div><div id="ws-source-sample" class="ws-source-sample"></div><div class="ws-section-title">画面调整</div>${[["brightness","亮度",-100,100,1,0,""],["contrast","对比度",-100,100,1,0,""],["saturation","饱和度",-100,100,1,0,""],["hue","色相",-180,180,1,0,"整体旋转色相；灰色不受影响。"],["gamma","Gamma",0.2,3,0.05,1,"亮部与暗部的曲线；1.00 为原样。"],["sharpen","锐化",0,100,1,0,""]].map(([key,label,min,max,step,def,hint])=>`<label class="ws-source-slider"${hint?` title="${hint}"`:""}>${label}<span id="ws-source-${key}-value">${key==="gamma"?Number(def).toFixed(2):def}</span><input type="range" data-ws-source-adjust="${key}" min="${min}" max="${max}" step="${step}" value="${def}"></label>`).join("")}<div class="ws-section-title">扩展画布</div><div class="ws-expand-grid">${["top","bottom","left","right"].map((side)=>`<label>${{top:"上",bottom:"下",left:"左",right:"右"}[side]}<input type="number" data-ws-source-expand="${side}" min="0" max="500" value="0"></label>`).join("")}</div><label class="ws-field">背景色<input id="ws-source-background" type="color" value="#ffffff"></label><div class="ws-section-title">处理后预览</div><canvas id="ws-source-preview" class="ws-source-preview" aria-label="处理后图片预览"></canvas><div id="ws-source-size" class="ws-note"></div><div class="ws-source-buttons"><button type="button" id="ws-source-reset">恢复原图</button><button type="button" class="ws-button-primary" id="ws-source-apply">应用并生成</button></div></section>
       <section class="ws-panel" data-ws-inspector="generation">
         <div class="ws-section-title">生成尺寸</div>
         <p class="ws-note">宽高按原图有效比例联动，调整后自动更新图纸。「收缩空白边距」只作用于当前图纸，重新生成会按源图重新派生。</p>
@@ -289,16 +325,16 @@ export function mountWorkspace(bridge) {
         <label class="ws-field" hidden>色数<select id="ws-palette-size"></select></label>
         <div id="ws-brand-cards"></div>
         </div>
-        <details class="ws-reduction-panel" id="ws-reduction-panel"><summary>智能降色 · 预览后应用</summary>
+        <details class="ws-reduction-panel" id="ws-reduction-panel"><summary>智能降色，预览后应用</summary>
           <p class="ws-note">只合并现有豆色，不改变尺寸；先预览，再决定应用。</p>
           <label>目标色数<input type="range" id="ws-reduction-range" min="1" max="24" value="24"><output id="ws-reduction-target">24</output></label>
           <div class="ws-reduction-status" id="ws-reduction-status" role="status">拖动滑杆预览当前作品。</div>
           <canvas id="ws-reduction-preview" hidden></canvas>
-          <div class="ws-reduction-actions"><button type="button" class="ws-button" id="ws-reduction-reset">恢复预览</button><button type="button" class="ws-button" id="ws-reduction-apply" disabled>应用 · 可撤销</button></div>
+          <div class="ws-reduction-actions"><button type="button" class="ws-button" id="ws-reduction-reset">恢复预览</button><button type="button" class="ws-button" id="ws-reduction-apply" disabled>应用，可撤销</button></div>
         </details>
         <div class="ws-section-title">完整真实色盘</div>
         <div class="ws-current-color-summary" id="ws-palette-current">当前颜色：未选择</div>
-        <input id="ws-color-search" type="search" placeholder="搜索色号 · H7 / H07" aria-label="搜索色号">
+        <input id="ws-color-search" type="search" placeholder="搜索色号，H7 / H07" aria-label="搜索色号">
         <div class="ws-picker-count" id="ws-picker-count">—</div>
         <!-- §21：5 个「选一个色号」的控件共用这一份色号清单。
              旧版每个控件各持一份完整色板 <select>，优肯 418 色 = 5 × 418 = 2090 个 <option>，
@@ -342,7 +378,7 @@ export function mountWorkspace(bridge) {
         <p class="ws-note" id="ws-replace-impact">选择来源色后显示影响颗数。</p>
         <button type="button" class="ws-button ws-wide" id="ws-replace-confirm">确认替换</button>
       </section>
-      <section class="ws-panel" data-ws-inspector="edit"><div class="ws-editor-group"><div class="ws-section-title">工具属性</div><div id="ws-tool-details" class="ws-cell-details">选择工具 · 点击查看单豆</div><label class="ws-source-slider">笔宽<span id="ws-brush-size-value">1</span><input type="range" id="ws-brush-size" min="1" max="9" step="2" value="1" aria-label="画笔大小（格）"></label><label class="ws-source-slider">擦除宽度<span id="ws-eraser-size-value">1</span><input type="range" id="ws-eraser-size" min="1" max="9" step="2" value="1" aria-label="擦除大小（格）"></label><label class="ws-switch-row"><input type="checkbox" id="ws-shape-filled"> 形状实心（矩形 / 圆形）</label><label class="ws-source-slider">魔棒容差<span id="ws-wand-tolerance-value">12</span><input type="range" id="ws-wand-tolerance" min="0" max="100" value="12"></label></div><div class="ws-editor-group"><div class="ws-section-title">选中对象</div><div id="ws-cell-details" class="ws-cell-details">点击画布或对象列表进行选择。</div><div id="ws-text-objects" class="ws-text-objects"></div><div id="textPanel" class="ws-text-panel"></div><div id="qrPanel" class="ws-qr-panel"></div></div><div class="ws-editor-group"><div class="ws-section-title">选区动作</div><div class="ws-selection-actions"><button type="button" id="ws-erase-selection">擦除选区</button><button type="button" id="ws-clear-selection">清除选择</button></div><div class="ws-selection-actions"><button type="button" id="ws-selection-move">移动</button><button type="button" id="ws-copy-selection">复制</button><button type="button" id="ws-cut-selection">剪切</button><button type="button" id="ws-paste-selection">粘贴</button></div><div class="ws-selection-actions"><button type="button" id="ws-invert-selection">反选</button><button type="button" id="ws-select-all">全选</button></div><div id="ws-history-label" class="ws-note"></div></div><div class="ws-editor-group"><div class="ws-section-title">对称绘制</div><label class="ws-field">模式<select id="ws-symmetry-mode"><option value="none">关闭</option><option value="vertical">左右对称</option><option value="horizontal">上下对称</option><option value="both">双向对称</option></select></label><div class="ws-selection-actions"><label>左右轴<input id="ws-symmetry-axis-x" type="number" step="0.5"></label><label>上下轴<input id="ws-symmetry-axis-y" type="number" step="0.5"></label></div></div><div class="ws-editor-group"><div class="ws-section-title">参考底图</div><p class="ws-note">独立参考对象，不写入图纸与导出。</p><div class="ws-source-buttons"><button type="button" id="ws-ref-pick">添加 / 替换</button><button type="button" id="ws-ref-clear">删除</button></div><input type="file" id="ws-ref-file" accept="image/*" hidden><label class="ws-switch-row"><input type="checkbox" id="ws-ref-visible" checked> 显示参考图</label><label class="ws-source-slider">透明度<span id="ws-ref-opacity-value">40%</span><input type="range" id="ws-ref-opacity" min="0" max="100" value="40"></label><label class="ws-field">显示<select id="ws-ref-display"><option value="normal">正常</option><option value="reference-only">只看原图</option><option value="grid-only">只看图纸</option></select></label><label class="ws-field">适配<select id="ws-ref-fit"><option value="contain">完整适应</option><option value="cover">铺满裁切</option><option value="stretch">精确对齐（拉伸）</option></select></label><label class="ws-field">质量<select id="ws-ref-smoothing"><option value="smooth">平滑</option><option value="pixelated">像素</option></select></label><label class="ws-source-slider">参考图缩放<span id="ws-ref-scale-value">100%</span><input type="range" id="ws-ref-scale" min="25" max="200" value="100"></label><div class="ws-selection-actions"><button type="button" id="ws-ref-adjust">调整位置</button><button type="button" id="ws-ref-reset">重新适配</button></div></div><button type="button" class="ws-button ws-wide" id="ws-open-editor" disabled hidden>打开原画板</button></section>
+      <section class="ws-panel" data-ws-inspector="edit"><div class="ws-editor-group"><div class="ws-section-title">工具属性</div><div id="ws-tool-details" class="ws-cell-details">选择工具，点击查看单豆</div><label class="ws-source-slider">笔宽<span id="ws-brush-size-value">1</span><input type="range" id="ws-brush-size" min="1" max="9" step="2" value="1" aria-label="画笔大小（格）"></label><label class="ws-source-slider">擦除宽度<span id="ws-eraser-size-value">1</span><input type="range" id="ws-eraser-size" min="1" max="9" step="2" value="1" aria-label="擦除大小（格）"></label><label class="ws-switch-row"><input type="checkbox" id="ws-shape-filled"> 形状实心（矩形 / 圆形）</label><label class="ws-source-slider">魔棒容差<span id="ws-wand-tolerance-value">12</span><input type="range" id="ws-wand-tolerance" min="0" max="100" value="12"></label></div><div class="ws-editor-group"><div class="ws-section-title">选中对象</div><div id="ws-cell-details" class="ws-cell-details">点击画布或对象列表进行选择。</div><div id="ws-text-objects" class="ws-text-objects"></div><div id="textPanel" class="ws-text-panel"></div><div id="qrPanel" class="ws-qr-panel"></div></div><div class="ws-editor-group"><div class="ws-section-title">选区动作</div><div class="ws-selection-actions"><button type="button" id="ws-erase-selection">擦除选区</button><button type="button" id="ws-clear-selection">清除选择</button></div><div class="ws-selection-actions"><button type="button" id="ws-selection-move">移动</button><button type="button" id="ws-copy-selection">复制</button><button type="button" id="ws-cut-selection">剪切</button><button type="button" id="ws-paste-selection">粘贴</button></div><div class="ws-selection-actions"><button type="button" id="ws-invert-selection">反选</button><button type="button" id="ws-select-all">全选</button></div><div id="ws-history-label" class="ws-note"></div></div><div class="ws-editor-group"><div class="ws-section-title">对称绘制</div><label class="ws-field">模式<select id="ws-symmetry-mode"><option value="none">关闭</option><option value="vertical">左右对称</option><option value="horizontal">上下对称</option><option value="both">双向对称</option></select></label><div class="ws-selection-actions"><label>左右轴<input id="ws-symmetry-axis-x" type="number" step="0.5"></label><label>上下轴<input id="ws-symmetry-axis-y" type="number" step="0.5"></label></div></div><div class="ws-editor-group"><div class="ws-section-title">参考底图</div><p class="ws-note">独立参考对象，不写入图纸与导出。</p><div class="ws-source-buttons"><button type="button" id="ws-ref-pick">添加 / 替换</button><button type="button" id="ws-ref-clear">删除</button></div><input type="file" id="ws-ref-file" accept="image/*" hidden><label class="ws-switch-row"><input type="checkbox" id="ws-ref-visible" checked> 显示参考图</label><label class="ws-source-slider">透明度<span id="ws-ref-opacity-value">40%</span><input type="range" id="ws-ref-opacity" min="0" max="100" value="40"></label><label class="ws-field">显示<select id="ws-ref-display"><option value="normal">正常</option><option value="reference-only">只看原图</option><option value="grid-only">只看图纸</option></select></label><label class="ws-field">适配<select id="ws-ref-fit"><option value="contain">完整适应</option><option value="cover">铺满裁切</option><option value="stretch">精确对齐（拉伸）</option></select></label><label class="ws-field">质量<select id="ws-ref-smoothing"><option value="smooth">平滑</option><option value="pixelated">像素</option></select></label><label class="ws-source-slider">参考图缩放<span id="ws-ref-scale-value">100%</span><input type="range" id="ws-ref-scale" min="25" max="200" value="100"></label><div class="ws-selection-actions"><button type="button" id="ws-ref-adjust">调整位置</button><button type="button" id="ws-ref-reset">重新适配</button></div></div><button type="button" class="ws-button ws-wide" id="ws-open-editor" disabled hidden>打开原画板</button></section>
       <section class="ws-panel" data-ws-inspector="check"><div class="ws-section-title">真实检查结果</div><div id="ws-check-results" class="ws-check-results">生成后显示可验证的尺寸、色数与结构报告。</div></section>
       <section class="ws-panel" data-ws-inspector="material">
         <div class="ws-section-title">本作品用豆</div>
@@ -361,17 +397,22 @@ export function mountWorkspace(bridge) {
   const resizeDialog=document.createElement("dialog");resizeDialog.className="ws-resize-dialog";resizeDialog.id="ws-resize-dialog";
   const resizeAnchors=["top-left","top","top-right","left","center","right","bottom-left","bottom","bottom-right"],resizeAnchorLabels=["左上","上中","右上","左中","居中","右中","左下","下中","右下"];
   resizeDialog.innerHTML=`<form method="dialog" class="ws-resize-card"><div class="ws-resize-head"><div><strong>调整图纸尺寸</strong><small id="ws-resize-from">当前：104 × 104</small></div><button value="cancel" aria-label="关闭">×</button></div><div class="ws-resize-body"><div class="ws-section-title">目标尺寸</div><div class="ws-selection-actions"><label>宽<input id="ws-resize-width" type="number" min="1" max="1000" value="104"></label><span>×</span><label>高<input id="ws-resize-height" type="number" min="1" max="1000" value="104"></label></div><div class="ws-resize-presets"><button type="button" data-resize-preset="52">52×52</button><button type="button" data-resize-preset="78">78×78</button><button type="button" data-resize-preset="104">104×104</button><span>自定义</span></div><fieldset class="ws-resize-modes"><legend>模式</legend><label><input type="radio" name="ws-resize-mode" value="canvas" checked> 调整图纸</label><label><input type="radio" name="ws-resize-mode" value="pattern"> 缩放图案</label></fieldset><div id="ws-resize-anchor-wrap"><div class="ws-section-title">锚点</div><div class="ws-anchor-grid" role="radiogroup" aria-label="九宫格锚点">${resizeAnchors.map((anchor,index)=>`<label title="${resizeAnchorLabels[index]}"><input type="radio" name="ws-resize-anchor" value="${anchor}"${anchor==="center"?" checked":""}><span></span></label>`).join("")}</div></div><p class="ws-resize-warning" id="ws-resize-summary">调整图纸不会重新匹配颜色。</p></div><div class="ws-resize-foot"><button value="cancel">取消</button><button type="button" class="ws-button-primary" id="ws-resize-apply">确认调整</button></div></form>`;
+  resizeDialog.querySelectorAll('[data-resize-preset]').forEach(button=>{
+    const edge=button.dataset.resizePreset;button.textContent=`${edge}²`;
+    button.setAttribute('aria-label',`${edge} × ${edge} 格`);
+  });
   wrap.append(resizeDialog);
   const symmetryControls = editPanel?.querySelector("#ws-symmetry-mode")?.closest(".ws-editor-group");
   symmetryControls?.insertAdjacentHTML("beforeend", `<label class="ws-switch-row"><input id="ws-symmetry-guides" type="checkbox" checked> 显示对称轴</label><p class="ws-note">对称绘制只影响新的画笔与橡皮笔画；镜像仅在导出中设置，不改变当前图纸。</p>`);
   const outlineControls=document.createElement("div");outlineControls.className="ws-outline-controls";
   outlineControls.innerHTML=`<div class="ws-section-title">结构描边</div>
     <label class="ws-field">来源<select id="ws-outline-source"><option value="artwork">整个作品（自动）</option><option value="component">当前连通区域</option><option value="palette">全图当前颜色</option><option value="selection">选区内容</option></select></label>
+    <label class="ws-field">位置<select id="ws-outline-position"><option value="inner">内描边（替换最外层豆格）</option><option value="outer">外描边（向外增加豆格）</option></select></label>
     <label class="ws-field">描边颜色<input id="ws-outline-target" list="ws-palette-datalist" placeholder="输入色号"></label>
     <div class="ws-selection-actions"><label>厚度 <select id="ws-outline-thickness"><option>1</option><option>2</option><option>3</option></select></label><label>邻域 <select id="ws-outline-connectivity"><option value="4">4 邻域</option><option value="8">8 邻域</option></select></label></div>
     <label class="ws-switch-row"><input id="ws-outline-holes" type="checkbox"> 包含内部孔洞</label>
     <label class="ws-switch-row" title="勾选后，紧贴描边范围的已有颜色会被描边色替换；不勾则只描空白处，被已有颜色挡住的位置不落色"><input id="ws-outline-overwrite" type="checkbox" checked> 覆盖周边颜色</label>
-    <button type="button" class="ws-button ws-wide" id="ws-outline-preview">预览描边</button><p class="ws-note" id="ws-outline-summary">选好描边色号后点「预览描边」，默认给整个作品描外轮廓。</p>
+    <button type="button" class="ws-button ws-wide" id="ws-outline-preview">预览描边</button><p class="ws-note" id="ws-outline-summary">选好描边色号后点「预览描边」，内描边会替换作品最外层已有豆格，不增加豆格或改变尺寸。</p>
     <div class="ws-selection-actions"><button type="button" id="ws-outline-apply" disabled>应用</button><button type="button" id="ws-outline-cancel" disabled>取消</button></div>`;
   symmetryControls?.before(outlineControls);
   const colorInspector = document.createElement("div");
@@ -386,6 +427,7 @@ export function mountWorkspace(bridge) {
     <div class="ws-palette-suggestions" id="ws-similar-colors"><span class="ws-note">选择当前颜色后显示推荐。</span></div>
     <label class="ws-field">选择替换色<input id="ws-current-color-target" list="ws-palette-datalist" placeholder="输入色号" disabled></label>
     <div class="ws-note" id="ws-current-color-impact">选择当前颜色后显示替换数量。</div>
+    <label class="ws-switch-row"><input id="ws-local-recolor-preview" type="checkbox" disabled>预览局部换色</label>
     <div class="ws-selection-actions"><button type="button" id="ws-selection-color-replace" disabled>仅选区替换</button><button type="button" id="ws-current-color-replace" disabled>全局替换</button></div>
     <div class="ws-section-title">色阶</div>
     <div class="ws-note">暗 ← <span id="ws-ramp-base-label">选择一个基础色</span> → 亮</div>
@@ -417,7 +459,7 @@ export function mountWorkspace(bridge) {
       <button type="button" id="ws-repair-cancel-preview" hidden>取消预览</button>
     </div>
     <div class="ws-repair-queue">
-      <div class="ws-repair-counts" id="ws-repair-counts">高 0 · 中 0 · 低 0 · 冲突 0</div>
+      <div class="ws-repair-counts" id="ws-repair-counts">高 0，中 0，低 0，冲突 0</div>
       <div class="ws-repair-actions"><button type="button" id="ws-repair-review-high">审核高置信</button><button type="button" id="ws-repair-review-all">逐项审核</button></div>
       <button type="button" class="ws-button ws-wide" id="ws-repair-apply-high">应用全部高置信建议</button>
     </div>`;
@@ -458,9 +500,24 @@ export function mountWorkspace(bridge) {
   for(const option of selectionType.options){const button=document.createElement('button');button.type='button';button.dataset.selectionTool=option.value;button.title=option.text;button.setAttribute('aria-label',option.text);button.setAttribute('aria-pressed',String(option.value==='select'));button.innerHTML=`<span class="ws-context-icon" aria-hidden="true">${workspaceIcon(selectionIcons[option.value]||'marquee')}</span><span class="ws-tool-option-label">${option.text}</span>`;selectionButtons.append(button);}
   selectionType.closest('label').hidden=true;
   selectionType.closest('[data-tools]').append(selectionButtons);
-  const shapeButtons=document.createElement('div');shapeButtons.id='ws-shape-buttons';shapeButtons.className='ws-icon-tool-options';shapeButtons.dataset.menu='shape';shapeButtons.dataset.tools='line rect ellipse heart diamond star';shapeButtons.setAttribute('role','group');shapeButtons.setAttribute('aria-label','形状工具');
+  const shapeButtons=document.createElement('div');shapeButtons.id='ws-shape-buttons';shapeButtons.className='ws-icon-tool-options';shapeButtons.dataset.menu='shape';shapeButtons.dataset.tools='line rect ellipse heart diamond star path';shapeButtons.setAttribute('role','group');shapeButtons.setAttribute('aria-label','形状工具');
   for(const [id,label,icon] of [['line','直线','line'],['rect','矩形','rect'],['ellipse','圆形','ellipse'],['heart','心形','heart'],['diamond','菱形','diamond'],['star','五角星','star']]){const button=document.createElement('button');button.type='button';button.dataset.tool=id;button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed','false');button.innerHTML=`<span class="ws-context-icon" aria-hidden="true">${id==='heart'||id==='diamond'||id==='star'?`<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${id==='heart'?'<path d="M16 28 4.5 16.5C-1 10.7 7 2 14 7.5l2 1.7 2-1.7C25 2 33 10.7 27.5 16.5L16 28Z"/>':id==='diamond'?'<path d="M16 3 29 16 16 29 3 16Z"/>':'<path d="m16 3 4 8.2 9 .9-6.6 6.1 1.8 8.8-8.2-4.5-8.2 4.5 1.8-8.8L3 12.1l9-.9L16 3Z"/>'}</svg>`:workspaceIcon(icon)}</span><span class="ws-tool-option-label">${label}</span>`;shapeButtons.append(button);}
+  const pathShapeButton = document.createElement("button");
+  pathShapeButton.type = "button";
+  pathShapeButton.dataset.tool = "path";
+  pathShapeButton.title = "路径";
+  pathShapeButton.setAttribute("aria-label", "路径");
+  pathShapeButton.setAttribute("aria-pressed", "false");
+  pathShapeButton.innerHTML = `<span class="ws-context-icon" aria-hidden="true">${PATH_TOOL_ICON}</span><span class="ws-tool-option-label">路径</span>`;
+  shapeButtons.prepend(pathShapeButton);
   topControls.querySelector('#ws-tool-options').append(shapeButtons);
+  const pathControls = document.createElement("div");
+  pathControls.className = "ws-context-group ws-path-controls";
+  pathControls.dataset.tools = "path";
+  pathControls.title = "单击画布放点，单击线段插点，拖动圆点调弧";
+  pathControls.hidden = true;
+  pathControls.innerHTML = `<span>点击线段加点，拖动圆点调弧</span><button type="button" data-path-delete disabled>删除点</button><button type="button" data-path-straighten hidden>拉直</button><button type="button" data-path-cancel disabled>取消</button><button type="button" data-path-apply disabled>确认落格</button>`;
+  topControls.querySelector('#ws-tool-options').append(pathControls);
   // 取色的二级选项：图纸取色 / 原图取色。两者是同一动作的两种取样源，用同一个按钮组
   // 并排切换，而不是在顶栏再放一枚独立工具（顶栏「更多工具」里那份已随该区删除）。
   // 走的是既有的 data-tools 显示机制：选中取色即出现，点另一枚即切来源。
@@ -508,17 +565,16 @@ export function mountWorkspace(bridge) {
   palettePickerSection.className='ws-summary-picker';palettePickerSection.setAttribute('aria-label','选择画笔颜色');
   palettePickerSection.innerHTML='<h3>选择颜色</h3>';
   ['#ws-palette-current','#ws-color-search','#ws-picker-count','#ws-palette-categories','#ws-recent-colors','#ws-bead-picker'].forEach(selector=>palettePickerSection.append($(selector)));
-  // 当前色的「前后色」：按色板顺序取当前色前后各 2 色，当前色放大高亮。
-  // 用途是**微调**——已经选中 A05 时想看 A04/A06 长什么样，不必回到 221 格的色板里重新找。
+  // 同色系深浅建议：当前色居中，左暗右亮，不以色号顺序推断颜色关系。
   // 点任意一格走的是同一条 data-ws-pick 通道（与色板、最近色共用 activateColor）。
   const colorNeighbors=document.createElement('div');colorNeighbors.className='ws-color-neighbors';colorNeighbors.id='ws-color-neighbors';
-  colorNeighbors.setAttribute('role','group');colorNeighbors.setAttribute('aria-label','当前色的前后色');colorNeighbors.hidden=true;
+  colorNeighbors.setAttribute('role','group');colorNeighbors.setAttribute('aria-label','同色系深浅：左暗、当前色、右亮');colorNeighbors.hidden=true;
   palettePickerSection.querySelector('#ws-palette-current').after(colorNeighbors);
   paletteSummary.append(palettePickerSection);
   const summaryCloseButton=document.createElement('button');summaryCloseButton.type='button';summaryCloseButton.className='ws-summary-mobile-close';summaryCloseButton.textContent='关闭';summaryCloseButton.setAttribute('aria-label','关闭配色清单');
   paletteSummary.querySelector('h2').append(summaryCloseButton);
   const summaryOpenButton = document.createElement('button');
-  summaryOpenButton.className='ws-button ws-summary-mobile-open';summaryOpenButton.type='button';summaryOpenButton.textContent='配色清单';summaryOpenButton.setAttribute('aria-expanded','false');
+  summaryOpenButton.className='ws-button ws-summary-mobile-open';summaryOpenButton.type='button';summaryOpenButton.innerHTML=workspaceIcon('panelLeft');summaryOpenButton.setAttribute('aria-label','展开左侧色板');summaryOpenButton.setAttribute('aria-expanded','false');
   summaryOpenButton.addEventListener('click',()=>{const open=paletteSummary.classList.toggle('is-mobile-summary-open');summaryOpenButton.setAttribute('aria-expanded',String(open));});
   top.append(summaryOpenButton);
   summaryCloseButton.addEventListener('click',()=>{paletteSummary.classList.remove('is-mobile-summary-open');summaryOpenButton.setAttribute('aria-expanded','false');summaryOpenButton.focus();});
@@ -548,16 +604,16 @@ export function mountWorkspace(bridge) {
   drawer.setAttribute("aria-label", "导出作品");
   drawer.innerHTML = `<div class="ws-drawer-head"><strong>导出</strong><button type="button" id="ws-export-close" aria-label="关闭导出" onclick="this.closest('#ws-export-drawer')?.classList.remove('open')">×</button></div>
     <label class="ws-field">作品名称<input id="ws-export-title" maxlength="60" placeholder="未命名作品"></label>
-    <div class="ws-export-options"><strong>图纸</strong><label>PNG清晰度<select id="ws-export-quality"><option value="standard">标准 · 24px/格</option><option value="hd" selected>高清 · 48px/格</option><option value="ultra">超高清 · 64px/格</option></select></label><label><input type="checkbox" id="ws-export-grid" checked>网格</label><label><input type="checkbox" id="ws-export-codes" checked>色号</label><label><input type="checkbox" id="ws-export-coords" checked>坐标</label><small id="ws-export-pixels"></small></div>
+    <div class="ws-export-options"><strong>图纸</strong><label>PNG清晰度<select id="ws-export-quality"><option value="standard">标准，24px/格</option><option value="hd" selected>高清，48px/格</option><option value="ultra">超高清，64px/格</option></select></label><label><input type="checkbox" id="ws-export-grid" checked>网格</label><label><input type="checkbox" id="ws-export-codes" checked>色号</label><label><input type="checkbox" id="ws-export-coords" checked>坐标</label><small id="ws-export-pixels"></small></div>
     <button type="button" class="ws-export-choice" data-export-v2="png"><strong>PNG 图纸</strong><small>按目标分辨率直接绘制，色号不经过低清放大</small></button>
     <button type="button" class="ws-export-choice" data-export-v2="pdf"><strong>PDF 图纸</strong><small>网格与色号使用 PDF 矢量命令</small></button>
     <button type="button" class="ws-export-choice" data-export-v2="pixler"><strong>Pixler 工程</strong><small>结构化网格、真实色号与透明空格</small></button>
     <button type="button" class="ws-export-choice" data-ws-export="project-json"><strong>工程存档</strong><small>保存并继续编辑</small></button>
-<div class="ws-export-options"><strong>分享海报</strong><canvas id="ws-poster-preview" aria-label="海报实时预览"></canvas><label>比例<select id="ws-poster-ratio"><option value="3x4">3:4 · 3000×4000</option><option value="1x1">1:1 · 3600×3600</option></select></label><label>背景<select id="ws-poster-background"><option value="auto">自动同色系</option><option value="artwork">图纸虚化背景</option><option value="solid">纯色</option></select></label><div id="ws-poster-solid-controls" hidden><label>颜色<input type="color" id="ws-poster-solid-color" value="#f1eee8"></label><label>HEX<input id="ws-poster-solid-hex" value="#F1EEE8" maxlength="7"></label></div><label>作品大小<select id="ws-poster-size"><option value="small">小</option><option value="standard" selected>标准</option><option value="large">大</option></select></label><label>衬纸<select id="ws-poster-backing-paper"><option value="none">无</option><option value="narrow">窄边</option><option value="standard">标准</option><option value="stamp" selected>齿边</option></select></label><label>品牌<select id="ws-poster-brand"><option value="libms">LIBMS Studio</option><option value="keqila">氪憩鞡丨时里白</option><option value="shiliber">时里白造物</option><option value="custom">自定义</option></select></label><label><input type="checkbox" id="ws-poster-logo" checked>显示 Logo</label><label><input type="checkbox" id="ws-poster-transparent">海报去底色（先核对预览）</label><label>署名<input id="ws-poster-signature" placeholder="署名"></label><label>前缀<select id="ws-poster-prefix"><option value="none">无</option><option value="at">@</option><option value="copyright">©</option></select></label><label>字体风格<select id="ws-poster-style"><option value="minimal">简约</option><option value="artistic">文艺</option><option value="handwritten">手写</option><option value="modern">现代</option></select></label><label><input type="checkbox" id="ws-poster-title-toggle">显示作品名称</label><label><input type="checkbox" id="ws-poster-meta">显示作品信息</label></div>
-    <button type="button" class="ws-export-choice" data-export-v2="poster"><strong>作品海报 · PNG</strong><small>作品图纸干净预览与自动同色系背景</small></button>
-    <div class="ws-export-options"><strong>大型作品 · 104×104 板型分割</strong><span id="ws-board-summary">当前作品无需分板</span><label><input type="checkbox" id="ws-board-codes" checked>色号</label><label><input type="checkbox" id="ws-board-grid" checked>网格</label></div>
+<div class="ws-export-options"><strong>分享海报</strong><canvas id="ws-poster-preview" aria-label="海报实时预览"></canvas><label>比例<select id="ws-poster-ratio"><option value="3x4">3:4，3000×4000</option><option value="1x1">1:1，3600×3600</option></select></label><label>背景<select id="ws-poster-background"><option value="auto">自动同色系</option><option value="artwork">图纸虚化背景</option><option value="solid">纯色</option></select></label><div id="ws-poster-solid-controls" hidden><label>颜色<input type="color" id="ws-poster-solid-color" value="#f1eee8"></label><label>HEX<input id="ws-poster-solid-hex" value="#F1EEE8" maxlength="7"></label></div><label>作品大小<select id="ws-poster-size"><option value="small">小</option><option value="standard" selected>标准</option><option value="large">大</option></select></label><label>衬纸<select id="ws-poster-backing-paper"><option value="none">无</option><option value="narrow">窄边</option><option value="standard">标准</option><option value="stamp" selected>齿边</option></select></label><label>品牌<select id="ws-poster-brand"><option value="libms">LIBMS Studio</option><option value="keqila">氪憩鞡丨时里白</option><option value="shiliber">时里白造物</option><option value="custom">自定义</option></select></label><label><input type="checkbox" id="ws-poster-logo" checked>显示 Logo</label><label><input type="checkbox" id="ws-poster-transparent">海报去底色（先核对预览）</label><label>署名<input id="ws-poster-signature" placeholder="署名"></label><label>前缀<select id="ws-poster-prefix"><option value="none">无</option><option value="at">@</option><option value="copyright">©</option></select></label><label>字体风格<select id="ws-poster-style"><option value="minimal">简约</option><option value="artistic">文艺</option><option value="handwritten">手写</option><option value="modern">现代</option></select></label><label><input type="checkbox" id="ws-poster-title-toggle">显示作品名称</label><label><input type="checkbox" id="ws-poster-meta">显示作品信息</label></div>
+    <button type="button" class="ws-export-choice" data-export-v2="poster"><strong>作品海报，PNG</strong><small>作品图纸干净预览与自动同色系背景</small></button>
+    <div class="ws-export-options"><strong>大型作品，104×104 板型分割</strong><span id="ws-board-summary">当前作品无需分板</span><label><input type="checkbox" id="ws-board-codes" checked>色号</label><label><input type="checkbox" id="ws-board-grid" checked>网格</label></div>
     <button type="button" class="ws-export-choice" data-export-v2="boards" id="ws-boards-choice"><strong>导出板型 ZIP</strong><small>零重叠、零重采样、尾板保持真实尺寸</small></button>
-    <button type="button" class="ws-export-choice" data-ws-export="usage-csv"><strong>用豆清单 · CSV</strong></button><p class="ws-note" id="ws-export-message"></p>`;
+    <button type="button" class="ws-export-choice" data-ws-export="usage-csv"><strong>用豆清单，CSV</strong></button><p class="ws-note" id="ws-export-message"></p>`;
   wrap.append(drawer);
   $("#ws-export-coords").checked=true;
   $("#ws-export-coords").closest('label').append(document.createTextNode('（PNG / PDF，四边标注）'));
@@ -577,8 +633,9 @@ export function mountWorkspace(bridge) {
   confirmDialog.innerHTML = `<p id="ws-confirm-text"></p><div><button type="button" id="ws-confirm-cancel">取消</button><button type="button" id="ws-confirm-ok">确认</button></div>`;
   wrap.append(confirmDialog);
   const askConfirmation = (message) => new Promise((resolve) => {
+    const documentKey=bridge.getWorkbenchDocumentKey?.();
     confirmDialog.querySelector("#ws-confirm-text").textContent = message;
-    const done = (accepted) => { confirmDialog.close(); resolve(accepted); };
+    const done = (accepted) => { confirmDialog.close(); resolve(accepted&&documentKey===bridge.getWorkbenchDocumentKey?.()); };
     const ok = confirmDialog.querySelector("#ws-confirm-ok"), cancel = confirmDialog.querySelector("#ws-confirm-cancel");
     ok.onclick = () => done(true); cancel.onclick = () => done(false);
     confirmDialog.oncancel = (event) => { event.preventDefault(); done(false); };
@@ -636,7 +693,7 @@ export function mountWorkspace(bridge) {
   const syncLegacy = (result = bridge.getResult()) => {
     if (!result) return;
     store.setState({
-      project: { name: result.sourceName?.replace(/\.[^.]+$/, "") || get().project.name },
+      project: { name: get().project.name || result.sourceName?.replace(/\.[^.]+$/, "") || '未命名作品' },
       // 投影必须始终是**原图**：sourceUrl 可能是「旋转/翻转/裁切后烘烤过」的图，
       // 把它写回 sourceState.dataUrl 就会顶掉 app 侧的原图指针（loadOriginalSourceImage /
       // bridge.getResult().sourceOriginalUrl 都读这一格）——「完成并生成」一次之后，
@@ -655,7 +712,6 @@ export function mountWorkspace(bridge) {
   };
   // 像素倍数：识别结果 + 手动覆盖值。声明放在最前，保证导入事件先于尺寸逻辑就绪。
   let detectedMultiple = 1;
-  let detectedImageData = null;
   let sizeSourceRevision = 0;
   // 生成尺寸草稿：**唯一自由度是长边格数**。
   // 滑杆 / 数字框 / 滚轮 / 方向键 / 预设都只改这个草稿，点「应用尺寸」才写进 bridge。
@@ -695,6 +751,7 @@ export function mountWorkspace(bridge) {
   let repairQueue = createRepairQueue([]);
   let repairSuggestions = [];
   window.addEventListener("libms:source-loaded", (event) => {
+    sourceImportPending = false;
     editorService.clearHistory();
     ignoredIssueKeys.clear();
     repairPreview = null;
@@ -704,7 +761,9 @@ export function mountWorkspace(bridge) {
     blockedAutoSizeWrites = 0;
     sizeOrigin = "auto";
     detectedMultiple = 1;
-    detectedImageData = null;
+    contourRecommendation = null;
+    contourLineToggle.checked = false;
+    store.setState({generation:{localFusionSampler:null}});
     sizeSourceRevision += 1;
     multipleDetectionUrl = null;
     multipleDetection = null;
@@ -805,8 +864,8 @@ export function mountWorkspace(bridge) {
   refreshPaletteOptions();
   let reductionPreview=null;
   const reductionRange=$('#ws-reduction-range'),reductionCanvas=$('#ws-reduction-preview'),reductionApply=$('#ws-reduction-apply');
-  function resetReductionPreview(){reductionPreview=null;reductionCanvas.hidden=true;reductionApply.disabled=true;const grid=bridge.getResult().grid||[],count=new Set(grid.flat().filter(Boolean).map(paletteIdOf)).size;reductionRange.max=String(Math.max(1,count));reductionRange.value=String(Math.max(1,count));$('#ws-reduction-target').textContent=String(count);$('#ws-reduction-status').textContent=count?`当前 ${count} 色 · 拖动预览，不修改作品`:'请先生成或打开作品';}
-  function previewReduction(){const grid=bridge.getResult().grid||[],target=Number(reductionRange.value);$('#ws-reduction-target').textContent=String(target);if(!grid.length)return;const preview=previewEditorColorReduction(grid,target);reductionPreview={...preview,source:grid,revision:gridRevision,paletteKey:palettes.getActivePalette().key};const width=grid[0].length,height=grid.length;reductionCanvas.width=width;reductionCanvas.height=height;const ctx=reductionCanvas.getContext('2d');ctx.clearRect(0,0,width,height);preview.grid.forEach((row,y)=>row.forEach((color,x)=>{if(color){ctx.fillStyle=`rgb(${color.rgb.join(',')})`;ctx.fillRect(x,y,1,1);}}));reductionCanvas.style.width=`${Math.min(260,width*3)}px`;reductionCanvas.hidden=false;reductionApply.disabled=!preview.changedCells;$('#ws-reduction-status').textContent=`${preview.beforeColors} → ${preview.afterColors} 色 · 修改 ${preview.changedCells} 格${preview.forcedProtected?' · 为达到目标，部分保护色也将合并，请检查细节':''}`;}
+  function resetReductionPreview(){reductionPreview=null;reductionCanvas.hidden=true;reductionApply.disabled=true;const grid=bridge.getResult().grid||[],count=editorService.getPaletteUsageCounts().size;reductionRange.max=String(Math.max(1,count));reductionRange.value=String(Math.max(1,count));$('#ws-reduction-target').textContent=String(count);$('#ws-reduction-status').textContent=count?`当前 ${count} 色，拖动预览，不修改作品`:'请先生成或打开作品';}
+  function previewReduction(){const grid=bridge.getResult().grid||[],target=Number(reductionRange.value);if(grid.length*(grid[0]?.length||0)>1_000_000){$('#ws-reduction-status').textContent='超大图请在生成设置中调整颜色数量后重新生成';return;}$('#ws-reduction-target').textContent=String(target);if(!grid.length)return;const preview=previewEditorColorReduction(grid,target);reductionPreview={...preview,source:grid,revision:gridRevision,paletteKey:palettes.getActivePalette().key};const width=grid[0].length,height=grid.length;reductionCanvas.width=width;reductionCanvas.height=height;const ctx=reductionCanvas.getContext('2d');ctx.clearRect(0,0,width,height);preview.grid.forEach((row,y)=>row.forEach((color,x)=>{if(color){ctx.fillStyle=`rgb(${color.rgb.join(',')})`;ctx.fillRect(x,y,1,1);}}));reductionCanvas.style.width=`${Math.min(260,width*3)}px`;reductionCanvas.hidden=false;reductionApply.disabled=!preview.changedCells;$('#ws-reduction-status').textContent=`${preview.beforeColors} → ${preview.afterColors} 色，修改 ${preview.changedCells} 格${preview.forcedProtected?'，为达到目标，部分保护色也将合并，请检查细节':''}`;}
   let reductionTimer=null;
   reductionRange.addEventListener('input',()=>{clearTimeout(reductionTimer);$('#ws-reduction-target').textContent=reductionRange.value;reductionApply.disabled=true;reductionTimer=setTimeout(previewReduction,140);});
   $('#ws-reduction-reset').addEventListener('click',()=>{clearTimeout(reductionTimer);resetReductionPreview();});
@@ -834,17 +893,20 @@ export function mountWorkspace(bridge) {
   // · 防抖 320ms：合并连点与滑块拖动，避免每拖一格就重算一次。
   // · 同一时刻只跑一次，期间到来的新请求合并成「下一轮」，不排队堆积。
   // · 有手动编辑时不静默覆盖：改状态栏提示，并放出「重新生成」按钮作为显式出口。
-  let autoGenTimer = null, autoGenRunning = false, autoGenQueued = false;
+  let autoGenTimer = null, autoGenRunning = false, autoGenQueued = false, sourceImportPending = false;
   async function runAutoGenerate() {
+    if (sourceImportPending) return;
     if (!get().status.hasSource) return;
     if (autoGenRunning) { autoGenQueued = true; return; }
     if (bridge.getResult().manualEdited) {
-      store.setState({ status: { notice: "参数已改 · 手动编辑未覆盖，点「重新生成」覆盖" } });
+      store.setState({ status: { notice: "参数已改，手动编辑未覆盖，点「重新生成」覆盖" } });
       return;
     }
     autoGenRunning = true;
     try {
-      await generation.generate({ overwriteApproved: true });
+      const size=bridge.getGenerationSize?.();
+      const largeSize=size&&Math.max(size.width,size.height)>500?{width:size.width,height:size.height}:{};
+      await generation.generate({ overwriteApproved: true,saveGallery:false,...largeSize });
     } catch (error) {
       store.setState({ status: { notice: error.message } });
     } finally {
@@ -914,11 +976,14 @@ export function mountWorkspace(bridge) {
   // handlers; this is presentation-only and keeps one editor/store state.
   const inspectorScroll=right.querySelector('.ws-inspector-scroll');
   // 「参考图」已整节搬到右栏（见下方 referenceGroup 处理），左栏不再保留这一节。
-  const stepSpecs=[['3','一键预设'],['1','画面调整'],['2','扩容画布'],['4','马赛克采样'],['8','高级设置'],['5','颜色量化'],['6','编辑检查']];
+  const stepSpecs=[['3','一键预设'],['1','画面调整'],['2','扩容画布'],['4','马赛克采样'],['7','结构与细节保护'],['8','高级设置'],['5','颜色量化'],['10','颜色操作'],['9','色阶'],['6','编辑检查']];
 const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=document.createElement('section');section.className='ws-step-card';section.dataset.wsStep=number;section.innerHTML=`<h2><span>${index+1}</span>${label}</h2><div class="ws-step-content"></div>`;inspectorScroll.append(section);return[number,section.querySelector('.ws-step-content')];}));
   steps.get('2').closest('.ws-step-card').hidden = true;
+  // Retain compatibility controls and delegated event roots, but remove the
+  // redundant generation surfaces from the visible workspace.
+  for (const number of ['3','4','5','7','9','10']) steps.get(number).closest('.ws-step-card').classList.add('ws-retired-controls');
   let visibleStep = 0;
-  for (const content of steps.values()) if (!content.closest('.ws-step-card').hidden) content.previousElementSibling.querySelector('span').textContent = String(++visibleStep);
+  for (const content of steps.values()) if (!content.closest('.ws-step-card').hidden && !content.closest('.ws-step-card').classList.contains('ws-retired-controls')) content.previousElementSibling.querySelector('span').textContent = String(++visibleStep);
   const moveToStep=(number,node)=>{if(node)steps.get(number)?.append(node);};
   importView.hidden=true;
   moveToStep('1',right.querySelector('[data-ws-inspector="source"]'));
@@ -971,7 +1036,7 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
     if(refOpacityField.firstChild?.nodeType===3)refOpacityField.firstChild.textContent='参考图';
     // 原结构是「文案 → 读数 → 滑杆」（竖向条里读在上、滑在下）。横向摆放时读在滑杆之后更顺。
     const refOpacityInput=refOpacityField.querySelector('#ws-ref-opacity');
-    if(refOpacityInput)refOpacityField.append(refOpacityInput);
+    if(refOpacityInput){refOpacityInput.dataset.wsSliderCustom='true';refOpacityField.append(refOpacityInput);}
     refOpacityTop.append(refOpacityField);
   }
   const refRemoveButton=document.createElement('button');
@@ -999,7 +1064,20 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
   }
   moveToStep('4',generationTopControls.querySelector('#ws-generation-background-host'));
   moveToStep('4',right.querySelector('[data-ws-inspector="generation"]'));
-  moveToStep('8',generationPanelRoot.querySelector('.sl-advanced-section'));
+  const protectionSection=[...generationPanelRoot.querySelectorAll('.sl-section-heading h3')].find(node=>node.textContent==='结构与细节保护')?.closest('.sl-panel-section');
+  // One visible advanced card, without a shared collapse that hides both sections.
+  moveToStep('8',protectionSection);
+  const advancedSection=generationPanelRoot.querySelector('.sl-advanced-section');
+  const advancedContent=advancedSection?.querySelector('[data-role="advanced-content"]');
+  if(advancedContent){
+    const directContent=document.createElement('div');directContent.className='ws-advanced-direct';
+    while(advancedContent.firstChild)directContent.append(advancedContent.firstChild);
+    advancedContent.after(directContent);
+    advancedContent.classList.add('ws-retired-controls');
+    advancedSection.querySelector('[data-action="toggle-advanced"]')?.classList.add('ws-retired-controls');
+  }
+  for(const node of [steps.get('8').closest('.ws-step-card'),protectionSection,advancedSection])node?.setAttribute('data-ws-no-disclosure','');
+  moveToStep('8',advancedSection);
   moveToStep('5',right.querySelector('[data-ws-inspector="color"]'));
   for(const panel of ['edit','check','material','build'])moveToStep('6',right.querySelector(`[data-ws-inspector="${panel}"]`));
   // Keep the original delegated generation event root around the moved live
@@ -1043,8 +1121,6 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
   });
   right.querySelector('.ws-side-tabs').hidden=true;right.querySelector('.ws-inspector-head').hidden=true;
   steps.get('1').closest('.ws-step-card').querySelector('h2').addEventListener('click',()=>store.setState({ui:{activePanel:'source'}}));
-  const buildEntry=document.createElement('button');buildEntry.type='button';buildEntry.className='ws-button ws-wide';buildEntry.textContent='打开施工分区预览';buildEntry.addEventListener('click',()=>{if(get().status.hasPattern)setWorkspaceMode('build');});steps.get('6').prepend(buildEntry);
-  const exportEntry=document.createElement('button');exportEntry.type='button';exportEntry.className='ws-button ws-wide';exportEntry.textContent='打开保存与导出';exportEntry.addEventListener('click',()=>exportNow.click());steps.get('6').prepend(exportEntry);
   // ===================== Stage B2 §6：生成前背景预检 =====================
   // 「去除纯色背景」打开后**不立刻静默应用**。先跑一次轻量预检（长边封顶 160，
   // 见 services/background-preview-service.mjs），把结论摆到画布下方，由用户选
@@ -1138,6 +1214,7 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
 
   async function requestBackgroundPreview(mode = "auto") {
     if (backgroundPreviewRunning) return;
+    const documentKey=bridge.getWorkbenchDocumentKey?.();
     const strip = $("#ws-bg-preview");
     const text = $("#ws-bg-preview-text");
     if (!strip || !text) { scheduleAutoGenerate(0); return; }
@@ -1160,6 +1237,7 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
     strip.hidden = false;
     try {
       const result = await bridge.previewBackgroundRemoval({ width: size.width, height: size.height, mode });
+      if(documentKey!==bridge.getWorkbenchDocumentKey?.())return;
       if (!result) { fallbackToDirectGeneration(); return; }
       showBackgroundPreview(result, mode);
       // 只有「auto + 可靠」这一种情况才真的需要用户拍板（[应用] / [保留背景]）——
@@ -1171,10 +1249,11 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
       //     图一点没变，也没反应」，因为出图那一步被这条通知挡住了。
       if (!backgroundPreviewNeedsUserDecision(mode, result)) scheduleAutoGenerate(0);
     } catch {
+      if(documentKey!==bridge.getWorkbenchDocumentKey?.())return;
       // 预检失败不该挡住生成：静默退回「直接生成」，由引擎侧的可靠性门兜底。
       fallbackToDirectGeneration();
     } finally {
-      backgroundPreviewRunning = false;
+      if(documentKey===bridge.getWorkbenchDocumentKey?.())backgroundPreviewRunning = false;
     }
   }
 
@@ -1220,7 +1299,7 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
   // 提示文案必须走 store 而不是直接写 #ws-status：直接写会被 setState 触发的
   // paint() 立刻覆盖成「已生成」，用户根本看不到自己那一下的结果（实测踩过）。
   $("#ws-cancel-generate").addEventListener("click", () => {
-    const cancelled = bridge.cancelGeneration?.() === true;
+    const cancelled = generation.cancel() === true;
     store.setState({
       status: {
         generating: false,
@@ -1249,7 +1328,11 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
   // 面板在文件后段才构造（要用到 notify / askConfirmation），所以这里先挂一个延迟解析的引用。
   let patternImportPanel = null;
   $("#ws-import-pattern").addEventListener("click", () => patternImportPanel?.open());
-  $("#ws-save-project").addEventListener("click", () => { if (get().status.hasPattern) bridge.downloadProjectJson(get().project.name); });
+  $("#ws-save-project").addEventListener("click", () => {
+    if (!get().status.hasPattern) return;
+    try { bridge.downloadProjectJson(get().project.name); void autoDraft?.discard?.(); }
+    catch(error) { notify(`工程保存失败：${error.message}`); }
+  });
   const railPreferenceKey = "libms.workspace.toolRail.collapsed";
   const setRailCollapsed = (collapsed) => {
     left.classList.toggle("is-collapsed", collapsed);
@@ -1329,10 +1412,59 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   $('#ws-grid').closest('label').hidden = true;
   store.setState({ view: { showGrid: true } });
   const previewMirror=()=>drawer.classList.contains('open')&&['pattern','print'].includes(drawer.dataset.outputCurrent)?$('#ws-export-mirror').value:'none';
+  let splitComparison=null;
   let mirrorCache={};
-  const displayResult=()=>{const result=bridge.getResult(),mode=previewMirror();if(mode==='none')return result;if(mirrorCache.grid!==result.grid||mirrorCache.revision!==gridRevision||mirrorCache.mode!==mode)mirrorCache={grid:result.grid,revision:gridRevision,mode,result:{...result,grid:mirroredPreviewGrid(result.grid,mode)}};return mirrorCache.result;};
+  const displayResult=()=>{const original=bridge.getResult(),creative=bridge.getCreativeWorkspace?.();const result=creative?{...original,grid:composeCreativeGrid(original.grid,creative,{palette:paletteColors(),locked:bridge.isCellLocked,usedColors:bridge.getResult().colors,revision:gridRevision,excludePathId:pathDraft?.objectId})}:original;const mode=previewMirror();if(mode==='none')return result;if(mirrorCache.grid!==result.grid||mirrorCache.revision!==gridRevision||mirrorCache.mode!==mode)mirrorCache={grid:result.grid,revision:gridRevision,mode,result:{...result,grid:mirroredPreviewGrid(result.grid,mode)}};return mirrorCache.result;};
   const mirrorEditingPreview = () => previewMirror() !== 'none' && get().view.mode !== 'original' && get().reference.displayMode !== 'reference-only';
-  const renderer = createCanvasRenderer(layers, viewport, displayResult, () => ({...get().view,showMajorGrid,showCoordinates,majorGridInterval,...(mirrorEditingPreview()?{mode:'pattern'}:{})}), () => (mirrorEditingPreview()?{brushShape}:({...get().editor,brushShape,colorHoverPreview:cellColorPopover.getPreview(),previewSelectedCell:get().editor.selectedCell,...(cellColorPopover.isOpen()?{selectedCell:null}:{}),dwellRing})), () => !mirrorEditingPreview()?effectiveReference():{visible:false}, (code) => editorService.resolveColor(code), () => previewMirror()==='none'?resolveDiagnosticOverlayIssues({visible:diagnosticOverlayVisible,issues:diagnosticOverlayIssues,inspection:inspectionState}):[], () => previewMirror()==='none'?repairPreview:null);
+  const localRecolorToggle = $("#ws-local-recolor-preview");
+  let localRecolorScope = null, localRecolorColor = null;
+  const localRecolorContext = () => {
+    const { selection, selectedCell } = get().editor;
+    return { selection, cell: selection ? null : selectedCell, document: bridge.getWorkbenchDocumentKey(), revision: gridRevision };
+  };
+  const clearStaleLocalRecolor = () => {
+    if (!localRecolorScope) return;
+    const current = localRecolorContext();
+    if (current.document === localRecolorScope.document && current.revision === localRecolorScope.revision
+      && current.selection === localRecolorScope.selection && current.cell?.x === localRecolorScope.cell?.x
+      && current.cell?.y === localRecolorScope.cell?.y) return;
+    localRecolorScope = null;
+    localRecolorToggle.checked = false;
+  };
+  const getLocalRecolorPreview = () => {
+    clearStaleLocalRecolor();
+    if (!localRecolorScope || localRecolorToggle.disabled || buildActive()) return null;
+    return localRecolorColor ? {
+      color: localRecolorColor, selection: localRecolorScope.selection, cell: localRecolorScope.cell,
+      isLocked: (x, y) => bridge.isCellLocked?.(x, y),
+    } : null;
+  };
+  let stampConfig = null;
+  let pathDraft = null;
+  let keyboardCompare = false;
+  const displayedReference=()=>{
+    const ref=effectiveReference();
+    return keyboardCompare&&get().reference.url?{...ref,visible:true,displayMode:'reference-only',adjusting:false}:ref;
+  };
+  const renderer = createCanvasRenderer(layers, viewport, displayResult, () => ({...get().view,showMajorGrid,showCoordinates,majorGridInterval,...(keyboardCompare ? { mode: get().reference.url ? 'pattern' : 'original' } : mirrorEditingPreview() ? { mode: 'pattern' } : {})}), () => (mirrorEditingPreview()?{brushShape}:({...get().editor,brushShape,colorHoverPreview:cellColorPopover.getPreview(),localRecolorPreview:getLocalRecolorPreview(),previewSelectedCell:get().editor.selectedCell,...(cellColorPopover.isOpen()?{selectedCell:null}:{}),dwellRing})), () => keyboardCompare&&get().reference.url?displayedReference():!mirrorEditingPreview()?effectiveReference():{visible:false}, (code) => editorService.resolveColor(code), () => previewMirror()==='none'?resolveDiagnosticOverlayIssues({visible:diagnosticOverlayVisible,issues:diagnosticOverlayIssues,inspection:inspectionState}):[], () => previewMirror()==='none'?repairPreview:null,()=>splitComparison?.getState());
+  const importPreview=createImportPreviewController({host:layers,onVisible:()=>{
+    $('#ws-canvas-hint').textContent='快速预览，正在完善图纸';
+  }});
+  window.addEventListener('libms:artwork-upload-started',event=>{ sourceImportPending = true; sizeSourceRevision += 1; clearTimeout(autoGenTimer); autoGenQueued = false; multipleDetectionController?.abort(); clearTimeout(liveGenerationSizeTimer); localAIBackground.cancel(); if(event.detail?.file)importPreview.showPending(event.detail.file).catch(()=>{});else importPreview.hide(); });
+  window.addEventListener('libms:project-result',()=>importPreview.hide());
+  window.addEventListener('libms:generation-error',()=>{sourceImportPending=false;importPreview.hide();});
+  window.addEventListener('libms:artwork-source-reset',()=>{sourceImportPending=false;sizeSourceRevision+=1;multipleDetectionController?.abort();clearTimeout(autoGenTimer);autoGenQueued=false;localAIBackground.cancel();importPreview.hide();});
+  const sizeDragPreview = createSizeDragPreview(layers, viewport, () => bridge.getResult());
+  const splitComparisonButton=document.createElement('button');splitComparisonButton.type='button';splitComparisonButton.className='ws-button';splitComparisonButton.textContent='分割对照';splitComparisonButton.title='拖动分隔线比较生成输入与图纸，不改变作品';
+  viewBar.querySelector('.ws-view-modes').append(splitComparisonButton);
+  well.setAttribute('role','group');
+  splitComparison=createSplitComparisonController({host:well,button:splitComparisonButton,
+    canShow:()=>Boolean(bridge.getResult().grid?.length&&bridge.getResult().sourceUrl)&&get().ui.activePanel!=='source'&&get().view.mode!=='original'&&effectiveReference()?.displayMode!=='reference-only'&&previewMirror()==='none'&&!sizeDragPreview.isActive(),
+    getBox:()=>{const r=bridge.getResult(),from=viewport.gridToScreen(0,0),to=viewport.gridToScreen(r.width,r.height);return{x:from.x,y:from.y,width:to.x-from.x,height:to.y-from.y};},
+    onChange:()=>renderer.requestDraw(),
+  });
+  let splitSource=bridge.getResult().sourceUrl;
+  const unsubscribeSplitComparison=store.subscribe(()=>{const url=bridge.getResult().sourceUrl;if(url!==splitSource){splitSource=url;splitComparison.reset();}else splitComparison.refresh();});
   attachArtworkBirthController({ container: layers, preferenceHost: viewBar.querySelector('.ws-view-toggles'), compactPreferenceHost: top, viewport, bridge, onFinish: () => renderer.requestDraw() });
   const syncMirrorHeading=()=>{const input=$('#ws-project-name');input.value=mirroredTitle(get().project.name,previewMirror());input.readOnly=previewMirror()!=='none';renderer.requestDraw();};
   new MutationObserver(syncMirrorHeading).observe(drawer,{attributes:true,attributeFilter:['class','data-output-current']});
@@ -1342,7 +1474,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const cropHandles=document.createElement('div');cropHandles.className='ws-source-crop-handles';cropHandles.hidden=true;cropHandles.setAttribute('aria-hidden','true');
   for(const handle of ['nw','n','ne','e','se','s','sw','w']){const mark=document.createElement('span');mark.dataset.sourceCropHandle=handle;cropHandles.append(mark);}well.append(cropHandles);
   let sourceImage = null, sourceImageUrl = "", sourceLayout = null, sourceDrawPending = false, sourceEditSnapshot=null;
-  let orientedSourceCache=null;
+  let orientedSourceCache=null,sourceAdjustmentPreviewActive=false,sourceAdjustmentPreviewTimer=null;
   let referenceSampleImage = null, referenceSampleUrl = "", referenceSamplePromise = null;
   const requestSourceDraw = () => { if (!sourceDrawPending) { sourceDrawPending = true; requestAnimationFrame(drawSourceEditor); } };
   const loadSourceEditorImage = () => {
@@ -1357,20 +1489,28 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     loadSourceEditorImage(); if (!sourceImage) return;
     const transform=bridge.getSourceTransform();
     const preview=renderSourceTransform(sourceImage,transform,Math.min(360,sourcePreview.clientWidth || 300));
-    sourcePreview.width=preview.width;sourcePreview.height=preview.height;
-    sourcePreview.getContext("2d").drawImage(preview,0,0);
+    if(sourcePreview.width!==preview.width)sourcePreview.width=preview.width;
+    if(sourcePreview.height!==preview.height)sourcePreview.height=preview.height;
+    const previewContext=sourcePreview.getContext("2d");previewContext.clearRect(0,0,preview.width,preview.height);previewContext.drawImage(preview,0,0);
     const geometry=sourceOutputGeometry(sourceImage.naturalWidth,sourceImage.naturalHeight,transform);
-    $("#ws-source-size").textContent=`处理后 ${geometry.width} × ${geometry.height} px · 调整基于上传原图。`;
+    $("#ws-source-size").textContent=`处理后 ${geometry.width} × ${geometry.height} px，调整基于上传原图。`;
     if (get().ui.activePanel !== "source") return;
     const dpr = Math.min(3,Math.max(1,window.devicePixelRatio||1)), w=well.clientWidth,h=well.clientHeight;
-    sourceCanvas.width=Math.round(w*dpr); sourceCanvas.height=Math.round(h*dpr);
+    if(sourceCanvas.width!==Math.round(w*dpr))sourceCanvas.width=Math.round(w*dpr);
+    if(sourceCanvas.height!==Math.round(h*dpr))sourceCanvas.height=Math.round(h*dpr);
     sourceCanvas.style.width=`${w}px`; sourceCanvas.style.height=`${h}px`;
     const context=sourceCanvas.getContext("2d"); context.setTransform(dpr,0,0,dpr,0,0); context.clearRect(0,0,w,h);
     const canonical=canonicalizeSourceTransform(transform,sourceImage.naturalWidth,sourceImage.naturalHeight);
-    const orientationKey=JSON.stringify([sourceImageUrl,canonical.rotation,canonical.flipX,canonical.flipY,w,h]);
-    if(orientedSourceCache?.key!==orientationKey)orientedSourceCache={key:orientationKey,canvas:renderSourceOrientation(sourceImage,canonical,Math.max(w,h,1))};
-    const oriented=orientedSourceCache.canvas,scale=Math.min(Math.max(1,w-48)/oriented.width,Math.max(1,h-48)/oriented.height,1);
-    sourceLayout={x:(w-oriented.width*scale)/2,y:(h-oriented.height*scale)/2,width:oriented.width*scale,height:oriented.height*scale};
+    const previewLimit=sourceAdjustmentPreviewActive?512:960;
+    // 这个 key 必须**逐个列出所有参与绘制的色调键**。漏一个的后果不是报错，
+    // 而是那个滑杆的预览永远停在旧帧（生成侧却是对的），看着像「滑杆坏了」。
+    // hue / gamma 是 2026-10-19 补的。
+    const orientationKey=JSON.stringify([sourceImageUrl,canonical.rotation,canonical.flipX,canonical.flipY,canonical.brightness,canonical.contrast,canonical.saturation,canonical.hue,canonical.gamma,canonical.sharpen,w,h,previewLimit]);
+    if(orientedSourceCache?.key!==orientationKey)orientedSourceCache={key:orientationKey,canvas:renderSourceOrientation(sourceImage,canonical,Math.min(previewLimit,Math.max(w,h,1)),{adjustments:true})};
+    const oriented=orientedSourceCache.canvas,swap=canonical.rotation%180!==0;
+    const naturalWidth=swap?sourceImage.naturalHeight:sourceImage.naturalWidth,naturalHeight=swap?sourceImage.naturalWidth:sourceImage.naturalHeight;
+    const scale=Math.min(Math.max(1,w-48)/naturalWidth,Math.max(1,h-48)/naturalHeight,1);
+    sourceLayout={x:(w-naturalWidth*scale)/2,y:(h-naturalHeight*scale)/2,width:naturalWidth*scale,height:naturalHeight*scale};
     context.drawImage(oriented,sourceLayout.x,sourceLayout.y,sourceLayout.width,sourceLayout.height);
     const crop=canonical.crop||{x:0,y:0,width:1,height:1};
     if (crop) { const x=sourceLayout.x+crop.x*sourceLayout.width,y=sourceLayout.y+crop.y*sourceLayout.height,cw=crop.width*sourceLayout.width,ch=crop.height*sourceLayout.height;
@@ -1385,7 +1525,14 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   };
   const sourceNorm = (event) => { if (!sourceLayout) return null; const p=point(event);
     return {x:clamp((p.x-sourceLayout.x)/sourceLayout.width,0,1),y:clamp((p.y-sourceLayout.y)/sourceLayout.height,0,1)}; };
-  const sampleOriginalSource = (norm, image = sourceImage) => {
+  const sourcePickCandidates = createSourcePickCandidates({host:well,onPick:pickCurrentColor,getContextKey:()=>JSON.stringify([bridge.getWorkbenchDocumentKey?.(),paletteColors().map(paletteIdOf)])});
+  const originalSourcePoint = norm => {
+    const t=canonicalSource();let {x,y}=norm;
+    if(t.flipX)x=1-x;if(t.flipY)y=1-y;
+    return t.rotation===90?{x:y,y:1-x}:t.rotation===180?{x:1-x,y:1-y}:t.rotation===270?{x:1-y,y:x}:{x,y};
+  };
+  const sampleOriginalSource = (norm, image = sourceImage, anchor) => {
+    referencePickRequest++;
     if (!image || !norm) return;
     const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
     const x=Math.min(width-1,Math.floor(norm.x*width)),y=Math.min(height-1,Math.floor(norm.y*height));
@@ -1396,11 +1543,16 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const rgb=rgba.slice(0,3);
     const hex="#"+rgb.map((channel)=>channel.toString(16).padStart(2,"0")).join("").toUpperCase();
     const matched=bridge.getNearestPaletteCandidates(rgb);
-    $("#ws-source-sample").innerHTML=`<strong>原图 X${x+1} / Y${y+1} · RGB ${rgb.join(",")} · ${hex}</strong><p>现有色卡最近：${colorChip(editorService.resolveColor(matched.nearest), matched.nearest || "—")}</p><div>${matched.candidates.map((color)=>`<button type="button" data-ws-source-candidate="${esc(color.code)}">${colorChip(color)} · ΔE ${color.distance.toFixed(1)}</button>`).join("")}</div>`;
+    if(anchor)sourcePickCandidates.show(matched.candidates,anchor);
+    $("#ws-source-sample").innerHTML=`<strong>原图 X${x+1} / Y${y+1}，RGB ${rgb.join(",")}，${hex}</strong><p>现有色卡最近：${colorChip(editorService.resolveColor(matched.nearest), matched.nearest || "—")}</p><div>${matched.candidates.map((color)=>`<button type="button" data-ws-source-candidate="${esc(color.code)}">${colorChip(color)}，ΔE ${color.distance.toFixed(1)}</button>`).join("")}</div>`;
     return matched;
   };
+  let referencePickRequest=0;
   const sampleIndependentReference = p => {
-    const ref = effectiveReference(), url = ref.url;
+    originalPickRequest++;
+    const request=++referencePickRequest;
+    const documentKey=bridge.getWorkbenchDocumentKey?.();
+    const referenceContext=effectiveReference(),ref=displayedReference(),url=ref.url;
     if (!url || ref.visible === false || ref.displayMode === 'grid-only') { notify('请先显示参考图，再使用参考图取色'); return; }
     if (referenceSampleUrl !== url) {
       referenceSampleUrl = url; referenceSampleImage = null;
@@ -1412,6 +1564,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       });
     }
     const sample = image => {
+      const currentReference=effectiveReference();
+      if(request!==referencePickRequest||documentKey!==bridge.getWorkbenchDocumentKey?.()||Object.keys(referenceContext).some(key=>currentReference[key]!==referenceContext[key]))return;
       if (referenceSampleUrl !== url || !image?.naturalWidth) return;
       const origin = viewport.gridToScreen(0, 0), cell = BASE_CELL * get().view.zoom;
       const box = { x: origin.x, y: origin.y, width: bridge.getResult().width * cell, height: bridge.getResult().height * cell, cell };
@@ -1424,9 +1578,10 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
         if (!rgba) { notify('取色位置透明，没有可用颜色'); return; }
         const match = bridge.getNearestPaletteCandidates(rgba.rgb);
         const candidates = (match?.candidates || []).slice(0, 6);
-        $('#ws-reference-candidates').innerHTML = candidates.map(color => `<button type="button" data-reference-candidate="${esc(paletteIdOf(color) || color.code)}" title="${esc(color.code)} · ΔE ${Number(color.distance || 0).toFixed(1)}">${colorChip(color)}</button>`).join('') || '没有匹配到可用色卡';
+        sourcePickCandidates.show(candidates,p);
+        $('#ws-reference-candidates').innerHTML = candidates.map(color => `<button type="button" data-reference-candidate="${esc(paletteIdOf(color) || color.code)}" title="${esc(color.code)}，ΔE ${Number(color.distance || 0).toFixed(1)}">${colorChip(color)}</button>`).join('') || '没有匹配到可用色卡';
         if (match?.nearest) pickCurrentColor(match.nearest);
-        notify(`参考图取色：${rgba.rgb.join(', ')} · 最近色号 ${match?.nearest || '无'}`);
+        notify(`参考图取色：${rgba.rgb.join(', ')}，最近色号 ${match?.nearest || '无'}`);
       } catch (error) {
         notify(error?.name === 'SecurityError' ? '这张参考图受浏览器跨域限制，暂时无法吸取' : `参考图取色失败：${error.message}`);
       }
@@ -1451,9 +1606,65 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   $('#ws-source-cancel').addEventListener('click',()=>{cropController.end(true);const snapshot=sourceEditSnapshot;if(snapshot?.url===bridge.getResult().sourceOriginalUrl)setSourcePatch(snapshot.transform);sourceEditSnapshot=null;store.setState({ui:{activePanel:'project'},...(snapshot?.url===bridge.getResult().sourceOriginalUrl?{status:{dirty:snapshot.dirty}}:{})});});
   $('#ws-source-finish').addEventListener('click',async()=>{if(bridge.getResult().manualEdited&&!await askConfirmation('应用图片预处理会重新生成并覆盖手动编辑，继续吗？'))return;cropController.end(false);try{await generation.generate({overwriteApproved:true});sourceEditSnapshot=null;store.setState({ui:{activePanel:'project'}});}catch(error){$('#ws-source-size').textContent=error.message;}});
   $('#ws-source-reset').textContent='恢复画面调整';
-  const sourceAdjustments = attachSourceAdjustmentControls({ root:wrap,getTransform:()=>bridge.getSourceTransform(),setTransform:patch=>bridge.setSourceTransform(patch),requestPreview:requestSourceDraw,scheduleGenerate:delay=>{if(get().ui.activePanel!=='source')scheduleAutoGenerate(delay);},hasSource:()=>get().status.hasSource });
-  right.querySelectorAll("[data-ws-source-expand]").forEach((input) => input.addEventListener("input", () => { if (input.value === "" || Number(input.value) < 0) return; setSourcePatch({expand:{[input.dataset.wsSourceExpand]:clamp(Number(input.value),0,500)}}); }));
-  $("#ws-source-background").addEventListener("input", (event) => setSourcePatch({background:event.target.value}));
+  const sourceAdjustments = attachSourceAdjustmentControls({ root:wrap,getTransform:()=>bridge.getSourceTransform(),setTransform:patch=>bridge.setSourceTransform(patch),requestPreview:()=>{
+    sourceAdjustmentPreviewActive=true;clearTimeout(sourceAdjustmentPreviewTimer);requestSourceDraw();
+    sourceAdjustmentPreviewTimer=setTimeout(()=>{sourceAdjustmentPreviewActive=false;requestSourceDraw();},160);
+  },scheduleGenerate:delay=>{if(get().ui.activePanel!=='source')scheduleAutoGenerate(delay);},hasSource:()=>get().status.hasSource });
+  const sourceExpansion = attachSourceExpansionControls({root:wrap,getTransform:()=>bridge.getSourceTransform(),setTransform:patch=>bridge.setSourceTransform(patch),requestPreview:()=>{const details=sourcePreview.closest('details');if(details)details.open=true;requestSourceDraw();},scheduleGenerate:delay=>scheduleAutoGenerate(delay),hasSource:()=>Boolean(bridge.getResult().sourceOriginalUrl)});
+  const contourLineLabel = document.createElement('label');
+  contourLineLabel.className = 'ws-field';
+  const contourLineToggle = document.createElement('input');
+  contourLineToggle.type = 'checkbox'; contourLineToggle.id = 'ws-contour-lines';
+  contourLineLabel.append(contourLineToggle, document.createTextNode('保留单格细线（V2.5）'));
+  wrap.querySelector('[data-ws-inspector="source"]').append(contourLineLabel);
+  contourLineToggle.addEventListener('change', () => {
+    if (contourLineToggle.checked) bridge.setGenerationEngine('v2.5');
+    store.setState({generation:{...(contourLineToggle.checked ? {engine:'v2.5'} : {}),localFusionSampler:contourLineToggle.checked ? 'fusion-contour-lines' : null}});
+    scheduleAutoGenerate(0);
+  });
+  const gridRestoreButton = document.createElement('button');
+  gridRestoreButton.type = 'button'; gridRestoreButton.className = 'ws-button';
+  gridRestoreButton.textContent = '识别并还原像素网格';
+  const gridRestoreStatus = document.createElement('p');
+  gridRestoreStatus.className = 'ws-note'; gridRestoreStatus.setAttribute('role', 'status');
+  const gridRestoreHost = wrap.querySelector('[data-ws-inspector="source"]');
+  gridRestoreHost.append(gridRestoreButton, gridRestoreStatus);
+  let gridRestoreController = null;
+  gridRestoreButton.addEventListener('click', async () => {
+    const url = bridge.getResult().sourceOriginalUrl;
+    if (!url) { gridRestoreStatus.textContent = '请先导入图片'; return; }
+    const revision = sizeSourceRevision;
+    gridRestoreController?.abort(); gridRestoreController = new AbortController();
+    gridRestoreButton.disabled = true; gridRestoreStatus.textContent = '正在后台识别网格…';
+    try {
+      const result = await analyzePixelGrid(url, { signal: gridRestoreController.signal, reconstruct: true });
+      if (revision !== sizeSourceRevision || url !== bridge.getResult().sourceOriginalUrl) return;
+      if (!result?.grid || !result.blob) { gridRestoreStatus.textContent = '未检测到稳定网格，可手动调整格数'; return; }
+      if (!await askConfirmation(`还原为 ${result.grid.width}×${result.grid.height} 格，作为新图导入并重新生成，继续吗？`)) return;
+      if (revision !== sizeSourceRevision || url !== bridge.getResult().sourceOriginalUrl) return;
+      await bridge.applyProcessedImage(result.blob, '网格还原.png', { width: result.grid.width, height: result.grid.height });
+      gridRestoreStatus.textContent = '像素网格已还原';
+    } catch (error) { gridRestoreStatus.textContent = error.name === 'AbortError' ? '已取消' : error.message; }
+    finally { gridRestoreButton.disabled = false; }
+  });
+  const localAIBackground = mountLocalAIBackgroundPanel({
+    host: wrap.querySelector('[data-ws-inspector="source"]'),
+    getDocumentKey: () => `${sizeSourceRevision}:${bridge.getResult().sourceOriginalUrl}`,
+    getSource: async () => {
+      const url = bridge.getResult().sourceOriginalUrl;
+      if (!url) throw new Error('请先导入图片');
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('读取原图失败');
+      return response.blob();
+    },
+    applyResult: async blob => {
+      const key = `${sizeSourceRevision}:${bridge.getResult().sourceOriginalUrl}`;
+      if (bridge.getResult().manualEdited && !await askConfirmation('抠图后重新生成将覆盖手动修改，继续吗？')) return false;
+      if (key !== `${sizeSourceRevision}:${bridge.getResult().sourceOriginalUrl}`) return false;
+      await bridge.applyLocalBackground(blob);
+      return true;
+    },
+  });
   $("#ws-source-pick-mode").addEventListener("click", () => store.setState({editor:{tool:"source-eyedropper"},ui:{activePanel:"source"}}));
   $("#ws-source-sample").addEventListener("click", (event) => { const button=event.target.closest("[data-ws-source-candidate]"); if (button) activateColor(button.dataset.wsSourceCandidate,false); });
   $('#ws-reference-candidates').addEventListener('click', event => {
@@ -1467,6 +1678,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   let zoomControls;
   zoomControls = new ZoomControls({
     root: "#zoomControls",
+    compact: true,
     value: Math.round(get().view.zoom * 100),
     // 动态下限（百分数）：大作品的 fitZoom 本身低于 20%，滑块左端与「−」
     // 都得跟着走到适屏比例，否则「已经最左却还能缩」人机不一致。
@@ -1503,18 +1715,20 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const state = get(), p = point(event);
     let box;
     if (state.ui.activePanel === 'source') box = sourceImage && sourceLayout;
-    else if (state.view.mode === 'original' && bridge.getResult().sourceUrl) {
+    else if ((keyboardCompare || state.view.mode === 'original' || event.shiftKey) && bridge.getResult().sourceUrl) {
       const origin = viewport.gridToScreen(0, 0), cell = BASE_CELL * state.view.zoom;
       box = { ...origin, width: bridge.getResult().width * cell, height: bridge.getResult().height * cell };
     }
     if (!box || p.x < box.x || p.x >= box.x + box.width || p.y < box.y || p.y >= box.y + box.height) return null;
     return { x: (p.x - box.x) / box.width, y: (p.y - box.y) / box.height };
   };
-  let originalPickImage = null, originalPickUrl = '', originalPickPromise = null;
-  const pickDisplayedOriginal = norm => {
+  let originalPickImage = null, originalPickUrl = '', originalPickPromise = null, originalPickRequest = 0;
+  const pickDisplayedOriginal = (norm, allowArtwork = false, anchor) => {
+    const request = ++originalPickRequest;
+    const documentKey=bridge.getWorkbenchDocumentKey?.();
     if (!norm) return;
     if (get().ui.activePanel === 'source') {
-      const matched = sampleOriginalSource(norm); if (matched?.nearest) pickCurrentColor(matched.nearest); return;
+      const matched = sampleOriginalSource(originalSourcePoint(norm),sourceImage,anchor); if (matched?.nearest) pickCurrentColor(matched.nearest); return;
     }
     const url = bridge.getResult().sourceUrl;
     if (!url) return;
@@ -1526,30 +1740,50 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       });
     }
     const sample = image => {
-      if (originalPickUrl !== url || bridge.getResult().sourceUrl !== url || get().view.mode !== 'original') return;
-      try { const matched = sampleOriginalSource(norm, image); if (matched?.nearest) pickCurrentColor(matched.nearest); }
+      if(request !== originalPickRequest || documentKey!==bridge.getWorkbenchDocumentKey?.())return;
+      if (originalPickUrl !== url || bridge.getResult().sourceUrl !== url || (!allowArtwork && get().view.mode !== 'original')) return;
+      try { const matched = sampleOriginalSource(norm, image,anchor); if (matched?.nearest) pickCurrentColor(matched.nearest); }
       catch (error) { notify(`原图取色失败：${error.message}`); }
     };
-    if (originalPickImage) sample(originalPickImage); else originalPickPromise.then(sample).catch(error => notify(error.message));
+    if (originalPickImage) sample(originalPickImage); else originalPickPromise.then(sample).catch(error => { if (request === originalPickRequest && documentKey === bridge.getWorkbenchDocumentKey?.() && bridge.getResult().sourceUrl === url) notify(error.message); });
   };
   const canvasPickColor = event => {
-    if (get().ui.activePanel === 'source' || get().view.mode === 'original' || !get().status.hasPattern || buildActive() || previewMirror() !== 'none') return null;
+    if (keyboardCompare || get().ui.activePanel === 'source' || get().view.mode === 'original' || !get().status.hasPattern || buildActive() || previewMirror() !== 'none') return null;
     const p = point(event), cell = viewport.screenToGrid(p.x, p.y);
     return cell ? editorService.getCell(cell.x, cell.y) : null;
   };
+  let referencePointerGesture=null;
+  const quickReferencePick = event => {
+    clearDwell();
+    const ref=effectiveReference();
+    if(keyboardCompare&&get().reference?.url)sampleIndependentReference(point(event));
+    else if(keyboardCompare)pickDisplayedOriginal(sourcePickPoint(event),true,point(event));
+    else if(get().ui.activePanel!=='source'&&ref.url&&ref.visible!==false&&ref.displayMode!=='grid-only')sampleIndependentReference(point(event));
+    else if(bridge.getResult().sourceUrl||get().ui.activePanel==='source')pickDisplayedOriginal(sourcePickPoint(event),true,point(event));
+    else notify('当前作品没有原图，无法取原图色');
+  };
   well.addEventListener('contextmenu', event => {
     if (event.target.closest('button,input,select,.ws-cell-color-popover')) return;
+    const handled=referencePointerGesture&&Math.abs(event.clientX-referencePointerGesture.x)<3&&Math.abs(event.clientY-referencePointerGesture.y)<3&&Date.now()-referencePointerGesture.time<2000;
+    referencePointerGesture=null;
+    if(handled){event.preventDefault();return;}
+    if(keyboardCompare&&get().reference?.url){event.preventDefault();sampleIndependentReference(point(event));return;}
+    if (event.shiftKey) {
+      event.preventDefault();
+      quickReferencePick(event);
+      return;
+    }
     const norm = sourcePickPoint(event), color = canvasPickColor(event);
     if (!norm && !color) return;
     event.preventDefault();
-    if (norm) pickDisplayedOriginal(norm);
+    if (norm) pickDisplayedOriginal(norm,keyboardCompare,point(event));
     else pickCurrentColor(paletteIdOf(color));
   });
   well.addEventListener('pointermove', event => {
-    well.classList.toggle('ws-color-pickable', !event.target.closest('button,input,select,.ws-cell-color-popover') && Boolean(sourcePickPoint(event) || canvasPickColor(event)));
+    well.classList.toggle('ws-color-pickable', !event.target.closest('button,input,select,.ws-cell-color-popover') && Boolean(keyboardCompare&&get().reference.url || sourcePickPoint(event) || canvasPickColor(event)));
   });
   well.addEventListener('pointerleave', () => { well.classList.remove('ws-color-pickable'); clearDwell(); });
-  let drag = null, spaceDown = false;
+  let drag = null, lassoTaskVersion = 0;
   // 文字面板实例在下面（notify 定义之后）才创建：这里先声明，好让画布的指针分支
   // 能在闭包里引用到它 —— 指针回调是运行时才执行的，那时已经赋值。
   let textPanel = null;
@@ -1562,13 +1796,26 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (JSON.stringify(before) === JSON.stringify(after)) return false;
     const previous = structuredClone(before), next = structuredClone(after);
     const apply = (layers, active) => { setTextLayers(structuredClone(layers), active); store.setState({status:{dirty:true}}); renderer.requestDraw(); return true; };
-    return editorService.executeCommand(createEditorCommand({kind:"object",type,label,
+    return editorService.executeCommand(createEditorCommand({kind:"object",type,label,historyData:{kind:'objects',field:'textLayers',before:previous,after:next,beforeActive,afterActive},
       execute:()=>apply(next,afterActive),undo:()=>apply(previous,beforeActive),redo:()=>apply(next,afterActive)}));
   }
   function patchTextObject(id, patch) {
     const before = currentTextLayers();
     if (!before.some(layer=>layer.id===id)) return false;
+    const layer = before.find(item => item.id === id);
+    const next = {...layer,...patch};
+    if (next.colorMode === 'gradient' && Object.keys(patch).some(key => key.startsWith('gradient') || key === 'colorMode')) {
+      patch = {...patch, gradientRamp:buildBeadRamp(next,bridge.getGenerationPaletteColors())};
+    }
     return commitTextObjects("TEXT_UPDATE", "修改文字", before, before.map(layer=>layer.id===id?{...layer,...patch}:layer), get().editor.activeTextLayerId, id);
+  }
+  function prepareTextFont(layer) {
+    const documentKey = bridge.getWorkbenchDocumentKey(), signature = JSON.stringify([layer.font, layer.fontFamily, layer.fontData, layer.text]);
+    ensureTextFontReady(layer).then(() => {
+      const current = currentTextLayers().find(item => item.id === layer.id);
+      if (documentKey === bridge.getWorkbenchDocumentKey() && current
+        && signature === JSON.stringify([current.font, current.fontFamily, current.fontData, current.text])) renderer.requestDraw();
+    }).catch(error => { if (documentKey === bridge.getWorkbenchDocumentKey()) notify(error.message || '文字字体加载失败'); });
   }
   function textDropPoint() {
     const { w, h } = gridSize();
@@ -1587,6 +1834,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     commitTextObjects("TEXT_ADD", "添加文字", currentTextLayers(), [...currentTextLayers(), layer], get().editor.activeTextLayerId, layer.id);
     store.setState({ editor: { tool: "text" }, ui: { activePanel: "edit" }, view: { mode: "pattern" } });
     renderer.requestDraw();
+    prepareTextFont(layer);
+    revealTextSettings();
     return layer;
   }
   // ---- 二维码素材：与文字共用「浮动图层 + 锁定导出」模型 ----
@@ -1602,7 +1851,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (JSON.stringify(before) === JSON.stringify(after)) return false;
     const previous = structuredClone(before), next = structuredClone(after);
     const apply = (layers, active) => { setQrLayers(structuredClone(layers), active); store.setState({status:{dirty:true}}); renderer.requestDraw(); return true; };
-    return editorService.executeCommand(createEditorCommand({kind:"object",type,label,
+    return editorService.executeCommand(createEditorCommand({kind:"object",type,label,historyData:{kind:'objects',field:'qrLayers',before:previous,after:next,beforeActive,afterActive},
       execute:()=>apply(next,afterActive),undo:()=>apply(previous,beforeActive),redo:()=>apply(next,afterActive)}));
   }
   function patchQrObject(id, patch) {
@@ -1633,7 +1882,9 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   }
   async function addQrLayer() {
     if (!get().status.hasPattern) { notify("先创建或打开图纸，再添加二维码。"); return null; }
+    const documentKey=bridge.getWorkbenchDocumentKey?.();
     if (!(await ensureQrEncoder())) return null;
+    if(documentKey!==bridge.getWorkbenchDocumentKey?.())return null;
     const { w, h } = gridSize();
     const layer = createQrLayer();
     // 二维码的 x/y 是**左上角（含静默区）**，不是中心。落点要让整码大致居中：
@@ -1651,7 +1902,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
    *  叠加顺序：二维码后合成，即盖住文字。二维码是「必须扫得出来」的，
    *  被文字压住就废了；反过来文字少几个字，代价小得多。 */
   function composeExportGrid() {
-    const base = bridge.getResult().grid || [];
+    const original = bridge.getResult().grid || [];
+    const base = composeCreativeGrid(original, bridge.getCreativeWorkspace(), {palette:paletteColors(),locked:bridge.isCellLocked,usedColors:bridge.getResult().colors,revision:gridRevision});
     const withText = composeLockedTextGrid(base, currentTextLayers(), paletteColors());
     const composed = composeLockedQrGrid(withText, currentQrLayers(), paletteColors());
     const mask = bridge.getTemplateLockMask?.();
@@ -1683,6 +1935,219 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const color = selectedId ? editorService.resolveColor(selectedId) : null;
     store.setState({ editor: { shapePreview: { cells, hex: color?.hex || null } } });
   };
+  // 路径草稿只更新画布叠加层，确认时用同一组豆格直接提交。
+
+  pathControls.insertAdjacentHTML("afterbegin", '<label>线宽<input data-path-width type="number" min="1" max="32" value="1" style="width:52px"></label><label><input data-path-closed type="checkbox">闭合</label><label><input data-path-filled type="checkbox">填色</label><label><input data-path-tidy type="checkbox">整理线条</label><button type="button" data-path-save>保存路径</button>');
+  const readPathOptions = () => ({
+    strokeWidth:Number(pathControls.querySelector('[data-path-width]').value)||1,
+    closed:pathControls.querySelector('[data-path-closed]').checked,
+    filled:pathControls.querySelector('[data-path-filled]').checked,
+    tidy:pathControls.querySelector('[data-path-tidy]').checked,
+  });
+  const syncPathTidyAvailability=()=>{
+    const tidy=pathControls.querySelector('[data-path-tidy]');
+    tidy.disabled=pathControls.querySelector('[data-path-closed]').checked||pathControls.querySelector('[data-path-filled]').checked;
+    tidy.closest('label').title=tidy.disabled?'整理线条适用于开放、未填色的路径':'整理线条阶梯节奏，保留端点';
+  };
+  pathControls.addEventListener('input',()=>{syncPathTidyAvailability();if(pathDraft)updatePath();});
+  pathControls.querySelector('[data-path-save]').addEventListener('click',()=>{
+    if(!isCurrentPath()||pathDraft.points.length<2)return;
+    const data=bridge.getCreativeWorkspace();
+    const id=pathDraft.objectId||crypto.randomUUID();
+    const object={id,name:'路径 '+(data.paths.length+1),points:pathDraft.points,rasterPoints:pathDraft.rasterPoints,
+      ...readPathOptions(),paletteId:currentPaletteId(),visible:true};
+    bridge.setCreativeWorkspace({...data,paths:[...data.paths.filter(item=>item.id!==id),object]});
+    clearPath();renderer.requestDraw();
+  });
+  const pathDelete = pathControls.querySelector("[data-path-delete]");
+  const pathStraighten = pathControls.querySelector("[data-path-straighten]");
+  const pathCancel = pathControls.querySelector("[data-path-cancel]");
+  const pathApply = pathControls.querySelector("[data-path-apply]");
+  const isCurrentPath = () => {
+    if (!pathDraft) return false;
+    const { width, height } = bridge.getResult();
+    return get().status.hasPattern && pathDraft.document === bridge.getWorkbenchDocumentKey()
+      && pathDraft.revision === gridRevision && pathDraft.width === width && pathDraft.height === height;
+  };
+  const syncPathButtons = () => {
+    pathApply.textContent=pathDraft?.objectId?"保存修改":"确认落格";
+    pathDelete.disabled = pathDraft?.selected == null;
+    const segment = pathDraft?.selectedSegment;
+    pathStraighten.hidden = segment == null;
+    const start = pathDraft?.points[segment - 1], end = pathDraft?.points[segment];
+    pathStraighten.disabled = !start?.out && !end?.in && !end?.bend;
+    pathCancel.disabled = !pathDraft;
+    pathApply.disabled = !pathDraft?.cells.length || pathDraft.points.length < 2;
+  };
+  const clearPath = () => {
+    if (!pathDraft) return;
+    pathDraft = null;
+    if (drag?.type === "path") drag = null;
+    syncPathButtons();
+    store.setState({ editor: { shapePreview: null } });
+  };
+  const withoutOutgoing = ({ out, ...point }) => point;
+  const withoutIncoming = ({ in: incoming, bend, ...point }) => point;
+  const updatePath = () => {
+    if (!isCurrentPath()) { clearPath(); return; }
+    const { points, width, height, selected, selectedSegment } = pathDraft;
+    const color = editorService.resolveColor(currentPaletteId());
+    pathDraft.cells = color ? rasterizeEditablePath(pathDraft.rasterPoints ?? points, width, height, readPathOptions())
+      .filter(({x,y}) => !bridge.isCellLocked?.(x,y)) : [];
+    const midpoints = points.slice(1).map((end, index) => editablePathSegmentMidpoint(points[index], end));
+    store.setState({ editor: {
+      shapePreview: { cells: pathDraft.cells, hex: color?.hex, path: { points, selected, midpoints, selectedSegment } },
+    } });
+    syncPathButtons();
+  };
+  const pathPreviewAvailable = () => {
+    const ref = effectiveReference();
+    return !keyboardCompare && previewMirror() === "none" && get().view.mode !== "original"
+      && get().ui.activePanel !== "source" && !documentTransition
+      && !(ref.displayMode === "reference-only" && ref.visible !== false && ref.url);
+  };
+  const applyPath = () => {
+    if (!isCurrentPath()) { clearPath(); return; }
+    if (!pathPreviewAvailable() || drag?.type === "path") return;
+    updatePath();
+    if (pathApply.disabled) return;
+    if(pathDraft.objectId){pathControls.querySelector("[data-path-save]").click();return;}
+    const cells = pathDraft.cells;
+    clearPath();
+    editorService.applyCells(cells, currentPaletteId(), "SHAPE", "路径落格");
+  };
+  const deletePathPoint = () => {
+    if (!isCurrentPath()) { clearPath(); return; }
+    if (pathDraft.selected == null || drag?.type === "path") return;
+    const at = pathDraft.selected;
+    pathDraft.rasterPoints = null;
+    pathDraft.points = pathDraft.points.flatMap((point, index) => {
+      if (index === at) return [];
+      // Removing an endpoint joins two segments. The new segment starts straight.
+      if (index === at - 1) return [withoutOutgoing(point)];
+      if (index === at + 1) return [withoutIncoming(point)];
+      return [point];
+    });
+    if (!pathDraft.points.length) { clearPath(); return; }
+    pathDraft.selected = Math.min(at, pathDraft.points.length - 1);
+    updatePath();
+  };
+  pathDelete.addEventListener("click", deletePathPoint);
+  pathStraighten.addEventListener("click", () => {
+    if (!isCurrentPath() || !pathPreviewAvailable() || drag?.type === "path") return;
+    const selected = pathDraft.selectedSegment;
+    if (selected == null) return;
+    const points = [...pathDraft.points];
+    points[selected - 1] = withoutOutgoing(points[selected - 1]);
+    points[selected] = withoutIncoming(points[selected]);
+    pathDraft.rasterPoints = null;
+    pathDraft.points = points;
+    updatePath();
+  });
+  pathCancel.addEventListener("click", () => clearPath());
+  pathApply.addEventListener("click", applyPath);
+  const pathHit = (p) => {
+    const distance = (node) => {
+      const screen = viewport.gridToScreen(node.x + .5, node.y + .5);
+      return Math.hypot(screen.x - p.x, screen.y - p.y);
+    };
+    const radius = Math.max(3, Math.min(7, BASE_CELL * get().view.zoom * .44));
+    let best = null;
+    const consider = (node, index, part) => {
+      if (!node) return;
+      const d = distance(node);
+      if (d <= radius && (!best || d < best.d)) best = { index, part, d };
+    };
+    const points = pathDraft.points;
+    points.forEach((node, index) => {
+      consider(node, index, "node");
+      if (index > 0) consider(editablePathSegmentMidpoint(points[index - 1], node), index, "bend");
+    });
+    return best;
+  };
+  const startPath = (event, p, cell) => {
+    if (!pathPreviewAvailable()) return;
+    if (!isCurrentPath()) clearPath();
+    if (!currentPaletteId()) return;
+    const hit = pathDraft ? pathHit(p) : null;
+    if (!hit && !cell) return;
+    if (!pathDraft) {
+      const { width, height } = bridge.getResult();
+      pathDraft = { points: [], cells: [], selected: null, selectedSegment: null, width, height,
+        document: bridge.getWorkbenchDocumentKey(), revision: gridRevision };
+    }
+    const before = pathDraft.points;
+    const previousRaster = pathDraft.rasterPoints;
+    const previous = pathDraft.selected;
+    const previousSegment = pathDraft.selectedSegment;
+    const gridStart = viewport.screenToGridFloat(p.x, p.y);
+    const segment = !hit && nearestEditablePathSegment(before, { x: gridStart.x - .5, y: gridStart.y - .5 }, .8);
+    const index = hit ? hit.index : segment ? segment.index + 1 : before.length;
+    const part = hit?.part || "node";
+    pathDraft.selected = part === "node" ? index : null;
+    pathDraft.selectedSegment = part === "bend" ? index : null;
+    if (segment) {
+      const { start, point, end } = splitEditablePathSegment(before[index - 1], before[index], segment.t);
+      // The exact curve is unchanged. Keep its original sampling until the geometry moves.
+      pathDraft.rasterPoints = previousRaster ?? before;
+      pathDraft.points = [...before.slice(0, index - 1), start, point, end, ...before.slice(index + 1)];
+    } else if (!hit) {
+      pathDraft.rasterPoints = null;
+      pathDraft.points = [...before, cell];
+    }
+    captureCanvasPointer(event.pointerId);
+    if (document.activeElement?.closest("#ws-top-controls, #gridEditorToolbar")) document.activeElement.blur();
+    drag = { type: "path", before, previousRaster, previous, previousSegment, index, part,
+      initial: pathDraft.points, start: p, gridStart, pointerId: event.pointerId };
+    updatePath();
+  };
+  const movePath = (p) => {
+    if (!isCurrentPath()) { clearPath(); return; }
+    if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 3) return;
+    drag.moved = true;
+    const { index, part } = drag;
+    const { initial, gridStart } = drag;
+    const node = initial[index];
+    const at = viewport.screenToGridFloat(p.x, p.y);
+    const dx = at.x - gridStart.x, dy = at.y - gridStart.y;
+    const points = [...pathDraft.points];
+    const shift = (point, x, y) => ({ x: point.x + x, y: point.y + y });
+    if (part === "bend") {
+      const start = initial[index - 1];
+      const x = clamp(dx, -pathDraft.width, pathDraft.width);
+      const y = clamp(dy, -pathDraft.height, pathDraft.height);
+      if (!node.bend && (start.out || node.in)) {
+        points[index - 1] = { ...start, out: shift(start.out ?? start, 4 * x / 3, 4 * y / 3) };
+        points[index] = { ...node, in: shift(node.in ?? node, 4 * x / 3, 4 * y / 3) };
+      } else {
+        points[index] = { ...node, bend: shift(node.bend ?? { x: 0, y: 0 }, x, y) };
+      }
+    } else {
+      const x = clamp(node.x + Math.round(dx), 0, pathDraft.width - 1);
+      const y = clamp(node.y + Math.round(dy), 0, pathDraft.height - 1);
+      if (x === pathDraft.points[index].x && y === pathDraft.points[index].y) return;
+      points[index] = { ...node, x, y };
+      if (node.in) points[index].in = shift(node.in, x - node.x, y - node.y);
+      if (node.out) points[index].out = shift(node.out, x - node.x, y - node.y);
+    }
+    pathDraft.rasterPoints = null;
+    pathDraft.points = points;
+    updatePath();
+  };
+  const editSavedPath = (object) => {
+    gridToolbar.setTool('path');
+    store.setState({editor:buildActivateColorPatch(object.paletteId,paletteColors(),{highlight:false})});
+    const result=bridge.getResult();
+    pathControls.querySelector('[data-path-width]').value=object.strokeWidth;
+    pathControls.querySelector('[data-path-closed]').checked=object.closed;
+    pathControls.querySelector('[data-path-filled]').checked=object.filled;
+    pathControls.querySelector('[data-path-tidy]').checked=object.tidy===true;
+    syncPathTidyAvailability();
+    pathDraft={points:structuredClone(object.points),rasterPoints:object.rasterPoints,
+      objectId:object.id,cells:[],selected:null,selectedSegment:null,width:result.width,height:result.height,
+      document:bridge.getWorkbenchDocumentKey(),revision:gridRevision};
+    updatePath();
+  };
   const captureCanvasPointer = (id) => { try { well.setPointerCapture(id); } catch { /* button-directed touch reuses the canvas action without capture */ } };
   const syncPickedReplacementTarget = (color) => {
     const input=$("#ws-current-color-target");
@@ -1691,23 +2156,40 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   };
   let lastSelectionTap=null;
   const onCanvasDown = (event) => {
-    // Right-click is handled on contextmenu; it must not close selections or start paint.
+    lassoTaskVersion += 1;
+    if(documentTransition){event.preventDefault();return;}
+    // A draft resize is not an editable grid. Do not hit-test hidden canonical cells.
+    if(sizeDragPreview.isActive()){event.preventDefault();return;}
+    originalPickRequest++;referencePickRequest++;sourcePickCandidates.close();
+    // Firefox may suppress contextmenu for Shift+right-click. Sample on pointerdown.
+    if(event.button===2&&event.shiftKey){event.preventDefault();referencePointerGesture={x:event.clientX,y:event.clientY,time:Date.now()};quickReferencePick(event);return;}
+    // Plain right-click remains handled on contextmenu and never starts paint.
     if (event.button === 2) return;
+    const compareBrush = keyboardCompare && event.button === 0 && get().editor.tool === "brush"
+      && !event.altKey && !buildActive() && get().ui.activePanel !== "source";
+    if (keyboardCompare && !compareBrush && event.button !== 1) { event.preventDefault(); return; }
     cellColorPopover.close();
     if(buildActive()){if(event.button===0||event.button===1){captureCanvasPointer(event.pointerId);drag={type:"pan",x:event.clientX,y:event.clientY,panX:get().view.panX,panY:get().view.panY};}return;}
     if (get().ui.activePanel === "source") { const norm=sourceNorm(event); if (!norm || !sourceImage || !sourceLayout || event.button !== 0) return;
-      if (get().editor.tool === "source-eyedropper") { const t=canonicalSource();let {x,y}=norm;if(t.flipX)x=1-x;if(t.flipY)y=1-y;const original=t.rotation===90?{x:y,y:1-x}:t.rotation===180?{x:1-x,y:1-y}:t.rotation===270?{x:1-y,y:x}:{x,y};sampleOriginalSource(original);return; }
+      if (get().editor.tool === "source-eyedropper") { const matched=sampleOriginalSource(originalSourcePoint(norm),sourceImage,point(event));if(matched?.nearest)pickCurrentColor(matched.nearest);return; }
       event.preventDefault();if(cropController.begin(norm,event.pointerId))captureCanvasPointer(event.pointerId);return; }
     if (!get().status.hasPattern) return;
-    if(get().reference.adjusting&&effectiveReference().url&&event.button===0){captureCanvasPointer(event.pointerId);drag={type:"reference",x:event.clientX,y:event.clientY,reference:{...get().reference}};return;}
     const selectedTool = get().editor.tool, tool = event.altKey && selectedTool !== "wand" ? "eyedropper" : selectedTool, p = point(event), cell = viewport.screenToGrid(p.x, p.y);
+    if(!compareBrush&&get().reference.adjusting&&effectiveReference().url&&event.button===0){captureCanvasPointer(event.pointerId);drag={type:"reference",x:event.clientX,y:event.clientY,reference:{...get().reference}};return;}
     if(event.button===0&&get().view.mode==='blocks'&&EDIT_OVERLAY_TOOLS.includes(tool))store.setState({view:{mode:'pattern'}});
-    if (tool === "pan" || spaceDown || event.button === 1) {
-      captureCanvasPointer(event.pointerId); drag = { type: "pan", x: event.clientX, y: event.clientY, panX: get().view.panX, panY: get().view.panY, inspectCell: tool === "pan" && !spaceDown && event.button === 0 ? cell : null, moved: false };
+    if (tool === "pan" || event.button === 1) {
+      captureCanvasPointer(event.pointerId); drag = { type: "pan", x: event.clientX, y: event.clientY, panX: get().view.panX, panY: get().view.panY, inspectCell: tool === "pan" && event.button === 0 ? cell : null, moved: false };
       well.classList.toggle("is-panning",event.button===1); return;
     }
     if (event.button !== 0) return;
-    if (get().view.mode === "original") { if (['eyedropper', 'source-eyedropper', 'reference-eyedropper'].includes(tool)) pickDisplayedOriginal(sourcePickPoint(event)); return; }
+    if(stampConfig && cell && !keyboardCompare && get().view.mode!=='original'){
+      const data=bridge.getCreativeWorkspace();
+      if(data.tileInstances.length>=4096){notify('当前图案实例已达上限');return;}
+      bridge.setCreativeWorkspace({...data,tileInstances:[...data.tileInstances,{...stampConfig,id:crypto.randomUUID(),x:cell.x,y:cell.y,visible:true}]});
+      renderer.requestDraw();return;
+    }
+
+    if (!compareBrush && get().view.mode === "original") { if (['eyedropper', 'source-eyedropper', 'reference-eyedropper'].includes(tool)) pickDisplayedOriginal(sourcePickPoint(event),false,p); return; }
     if (tool === 'reference-eyedropper') { sampleIndependentReference(p); return; }
     if (tool === 'selection-move' && cell && get().editor.selection) {
       captureCanvasPointer(event.pointerId); drag = { type: 'selection-move', start: cell, selection: get().editor.selection, plan: null }; return;
@@ -1746,8 +2228,9 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       const result=bridge.getResult(),hits=magicWandSelection(result.grid,cell.x,cell.y,{tolerance:get().editor.wandTolerance});
       const selection=combineSelections(current,hits,result.width,result.height,combineMode(event));
       const color=editorService.getCell(cell.x,cell.y);
-      store.setState({ editor: { selection, selectedCell: cell,...(color?buildActivateColorPatch(paletteIdOf(color),paletteColors(),{highlight:false}):{}) }, ui: { activePanel: "edit" } }); if(color)cellColorPopover.open();return;
+      store.setState({ editor: { selection, selectedCell: cell,...(color&&!currentPaletteId()?buildActivateColorPatch(paletteIdOf(color),paletteColors(),{highlight:false}):{}) }, ui: { activePanel: "edit" } }); if(color)cellColorPopover.open();return;
     }
+    if (tool === "path") { startPath(event, p, cell); return; }
     if (SHAPE_TOOLS[tool] && cell) {
       if (!currentPaletteId()) { store.setState({ ui: { activePanel: "edit" } }); return; }
       captureCanvasPointer(event.pointerId);
@@ -1755,14 +2238,14 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       updateShapePreview(cell, event.shiftKey);
       return;
     }
-    if (["same","connected"].includes(tool) && cell) { const within = event.shiftKey ? get().editor.selection : null, withinSelection = within || (selectionUI?.within() ? get().editor.selection : null), selection = tool === "same" ? sameColorSelection(bridge.getResult().grid, cell.x, cell.y, withinSelection) : connectedSelection(bridge.getResult().grid, cell.x, cell.y, withinSelection);const color=editorService.getCell(cell.x,cell.y);store.setState({ editor: { selection, selectedCell: cell,...(color?buildActivateColorPatch(paletteIdOf(color),paletteColors(),{highlight:false}):{}) }, ui: { activePanel: "edit" } });if(color)cellColorPopover.open(); return; }
+    if (["same","connected"].includes(tool) && cell) { const within = event.shiftKey ? get().editor.selection : null, withinSelection = within || (selectionUI?.within() ? get().editor.selection : null), selection = tool === "same" ? sameColorSelection(bridge.getResult().grid, cell.x, cell.y, withinSelection) : connectedSelection(bridge.getResult().grid, cell.x, cell.y, withinSelection);const color=editorService.getCell(cell.x,cell.y);store.setState({ editor: { selection, selectedCell: cell,...(color&&!currentPaletteId()?buildActivateColorPatch(paletteIdOf(color),paletteColors(),{highlight:false}):{}) }, ui: { activePanel: "edit" } });if(color)cellColorPopover.open(); return; }
     if (tool === "fill" && cell) { const selected=currentPaletteId(); if(selected) editorService.fillAt(cell.x,cell.y,selected); store.setState({editor:{selectedCell:cell},ui:{activePanel:"edit"}}); return; }
     if (["brush","eraser"].includes(tool) && cell) {
       const selected = currentPaletteId();
       if (tool === "brush" && !selected) { store.setState({ ui: { activePanel: "edit" } }); return; }
       captureCanvasPointer(event.pointerId); drag = { type: "stroke" };
       const editor=get().editor,baseId=editor.rampBasePaletteId||selected;
-      const rampData=rampCache(),rampPaletteIds=editor.rampPaletteIds?.length?editor.rampPaletteIds:buildRamp(rampData.palette,baseId,{size:editor.rampSize||5,cache:rampData.cache}).map(color=>color.paletteId);
+      const rampData=rampCache(),rampPaletteIds=editor.rampPaletteIds?.length?editor.rampPaletteIds:buildRamp(rampData.palette,baseId,{size:editor.rampSize||5,cache:rampData.cache,preferences:bridge.getCreativeWorkspace?.().rampPreferences}).map(color=>color.paletteId);
       // 落笔宽度按**当前工具**取：画笔用 brushSize、橡皮用 eraserSize。
       const strokeSize = tool === "eraser" ? (Number(editor.eraserSize) || 1) : editor.brushSize;
       editorService.beginStroke(tool === "brush" ? selected : null, { size:strokeSize, shape:brushShape, pixelPerfect:editor.pixelPerfect, inkMode:tool==="brush"?(editor.inkMode||"normal"):"normal",rampPaletteIds, ...symmetryOptions() });
@@ -1855,6 +2338,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // 点击取色与停留自动取色共用：只按格子的颜色身份（paletteIdOf → cell.code）取色，绝不按 RGB 反猜。
   // 空格子不取色，但保持原有「点击即退回画笔」的语义不变。
   const pickCellColor = (cell) => {
+    originalPickRequest++;
     const color = editorService.getCell(cell.x, cell.y);
     if (color) { activateColor(paletteIdOf(color), false); syncPickedReplacementTarget(color); }
     store.setState({ editor: { ...(!get().editor.selection ? { selectedCell: cell } : {}), ...(get().editor.tool === "eyedropper" && !get().editor.selection ? { tool: "brush" } : {}) }, ...(!inspectionState.active ? { ui: { activePanel: "edit" } } : {}) });
@@ -1887,7 +2371,14 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       if (drag.moved) viewport.setPan(drag.panX + event.clientX - drag.x, drag.panY + event.clientY - drag.y);
       return;
     }
-    if(drag?.type==="reference"){const cell=BASE_CELL*get().view.zoom;store.setState({reference:moveReference(drag.reference,event.clientX-drag.x,event.clientY-drag.y,cell)});return;}
+    if (drag?.type === "path") { if (drag.pointerId === event.pointerId && pathPreviewAvailable()) movePath(p); return; }
+    if(drag?.type==="reference"){
+      const cell=BASE_CELL*get().view.zoom,origin=viewport.gridToScreen(0,0),result=bridge.getResult();
+      const box={...origin,width:result.width*cell,height:result.height*cell,cell};
+      const moved=moveReference(drag.reference,event.clientX-drag.x,event.clientY-drag.y,cell);
+      const layout=renderer.getReferenceLayout({...effectiveReference(),...moved,url:effectiveReference().url},box);
+      store.setState({reference:snapReference(moved,layout,box)});return;
+    }
     if (drag?.type === "select") {
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 4) drag.moved = true;
       if (!drag.moved) return;
@@ -1944,7 +2435,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     }
     const old = get().editor.hoveredCell;
     if (old?.x !== cell?.x || old?.y !== cell?.y) { store.setState({ editor: { hoveredCell: cell } }); clearDwell(); }
-    updateEyedropperDwell(cell);
+    if (event.shiftKey) clearDwell(); else updateEyedropperDwell(cell);
   };
   const openSelectionColorPopover = (preferredCell) => {
     const selection=get().editor.selection,result=bridge.getResult();
@@ -1965,10 +2456,21 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       if (cancel) store.setState({ editor: { selection: drag.previousSelection } });
       else {
         const { width, height } = bridge.getResult();
-        const hits = closedLassoSelection(drag.points, width, height);
-        if (hits) {
-          store.setState({ editor: { selection: combineSelection(drag.previousSelection, hits, drag.mode), selectedCell: null, ...buildHighlightOnlyPatch(null, { enabled: false }) }, ui: { activePanel: 'edit' } });
-          openSelectionColorPopover();
+        const request={points:drag.points,previous:drag.previousSelection,mode:drag.mode};
+        const apply=(selection)=>{store.setState({editor:{selection,selectedCell:null,...buildHighlightOnlyPatch(null,{enabled:false})},ui:{activePanel:'edit'}});if(selection)openSelectionColorPopover();};
+        if(width*height>250_000){
+          const ticket=++lassoTaskVersion,documentKey=bridge.getWorkbenchDocumentKey(),revision=gridRevision,previous=get().editor.selection;
+          const current=()=>ticket===lassoTaskVersion&&documentKey===bridge.getWorkbenchDocumentKey()&&revision===gridRevision&&get().editor.selection===previous&&get().editor.tool==='closed-lasso';
+          notify('正在建立选区');
+          (async()=>{
+            const hits=await closedLassoSelectionAsync(request.points,width,height,{isCurrent:current});
+            if(!hits||!current())return;
+            const combined=await combineSelectionsAsync(request.previous,hits,width,height,request.mode,{isCurrent:current});
+            if(current()){apply(combined);notify(combined?'选区已建立':'选区为空');}
+          })().catch(error=>{if(current())notify(error.message||'选区建立失败');});
+        }else{
+          const hits=closedLassoSelection(request.points,width,height);
+          if(hits)apply(combineSelection(request.previous,hits,request.mode));
         }
       }
       store.setState({ editor: { shapePreview: null } });
@@ -2014,6 +2516,14 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       else commitQrObjects("QR_MOVE", "移动二维码", drag.before, currentQrLayers(), drag.beforeActive, drag.id);
       well.style.cursor='';
     }
+    if (drag?.type === "path" && cancel && pathDraft) {
+      pathDraft.points = drag.before;
+      pathDraft.rasterPoints = drag.previousRaster;
+      pathDraft.selected = drag.previous;
+      pathDraft.selectedSegment = drag.previousSegment;
+      if (pathDraft.points.length) updatePath();
+      else clearPath();
+    }
     if (drag?.type === "stroke") cancel ? editorService.cancelStroke() : editorService.endStroke();
     if (drag?.type === "shape") {
       const selected = currentPaletteId();
@@ -2023,8 +2533,13 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     }
     drag = null; well.classList.remove("is-panning"); renderer.requestDraw(); };
   // 历史操作先取消尚未提交的手势；否则 pointerup 会把已撤销对象重新记入历史。
-  const undoEditor = () => { endDrag(true); return editorService.undo(); };
-  const redoEditor = () => { endDrag(true); return editorService.redo(); };
+  const undoEditor = () => { endDrag(true); clearPath(); return editorService.undo(); };
+  const redoEditor = () => { endDrag(true); clearPath(); return editorService.redo(); };
+  store.subscribe((state, patch) => {
+    if (!pathDraft) return;
+    if (!isCurrentPath() || state.editor.tool !== "path") { clearPath(); return; }
+    if (patch?.editor && Object.hasOwn(patch.editor, "selectedPaletteId")) updatePath();
+  });
   const touchPoints = new Map();
   let gesturePair = null, touchAction = false, touchCursor = null;
   let touchEnabled = Boolean(readEditorPreference("touchButtons", false));
@@ -2052,7 +2567,9 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if(event.pointerType!=="touch"){onCanvasDown(event);return;}
     event.preventDefault();captureCanvasPointer(event.pointerId);touchPoints.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(touchPoints.size>1){endTouchAction(true);endDrag(true);gesturePair=touchPair(touchPoints.values());cursorMarker.hidden=true;touchCursor=null;return;}
-    if(touchEnabled)moveTouchCursor(event);else onCanvasDown({...cursorEvent(event),clientX:event.clientX,clientY:event.clientY,button:1});
+    if(touchEnabled)moveTouchCursor(event);
+    else if (get().editor.tool === "path") onCanvasDown(event);
+    else onCanvasDown({...cursorEvent(event),clientX:event.clientX,clientY:event.clientY,button:1});
   });
   well.addEventListener("pointermove",event=>{
     if(get().ui.activePanel==='source'){onCanvasMove(event);return;}
@@ -2061,11 +2578,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if(touchPoints.size>1){const next=touchPair(touchPoints.values());if(gesturePair){const anchor=point({clientX:gesturePair.x,clientY:gesturePair.y});viewport.setZoom(get().view.zoom*next.distance/gesturePair.distance,anchor);viewport.panBy(next.x-gesturePair.x,next.y-gesturePair.y);}gesturePair=next;return;}
     if(touchEnabled)moveTouchCursor(event);else if(!gesturePair)onCanvasMove(event);
   });
-  const endCanvasPointer=(event,cancel=false)=>{if(get().ui.activePanel==='source'){if(!cancel&&cropController.active)onCanvasMove(event);cropController.end(cancel,event.pointerId);return;}if(event.pointerType!=="touch"){if(!cancel&&['lasso','closed-lasso','selection-move'].includes(drag?.type))onCanvasMove(event);endDrag(cancel);return;}touchPoints.delete(event.pointerId);if(cancel){endTouchAction(true);endDrag(true);touchPoints.clear();gesturePair=null;cursorMarker.hidden=true;return;}if(!touchPoints.size){gesturePair=null;if(!touchAction)endDrag(false);} };
+  const endCanvasPointer=(event,cancel=false)=>{if(get().ui.activePanel==='source'){if(!cancel&&cropController.active)onCanvasMove(event);cropController.end(cancel,event.pointerId);return;}if(event.pointerType!=="touch"){if(!cancel&&['lasso','closed-lasso','selection-move','path'].includes(drag?.type))onCanvasMove(event);endDrag(cancel);return;}touchPoints.delete(event.pointerId);if(cancel){endTouchAction(true);endDrag(true);touchPoints.clear();gesturePair=null;cursorMarker.hidden=true;return;}if(!touchPoints.size){gesturePair=null;if(!touchAction)endDrag(false);} };
   well.addEventListener("pointerup",event=>endCanvasPointer(event));well.addEventListener("pointercancel",event=>endCanvasPointer(event,true));
-  well.addEventListener('lostpointercapture',event=>{if(get().ui.activePanel==='source')cropController.end(true,event.pointerId);});
+  well.addEventListener('lostpointercapture',event=>{if(get().ui.activePanel==='source')cropController.end(true,event.pointerId);else if(drag?.type==='path'&&drag.pointerId===event.pointerId)endDrag(true);});
   well.addEventListener('dblclick',event=>{
-    if(previewMirror()!=='none'||event.button!==0||event.target.closest('button,input,select,.ws-cell-color-popover')||buildActive()||get().ui.activePanel==='source'||get().reference.adjusting||spaceDown||event.altKey||!get().status.hasPattern||!['select','region'].includes(get().editor.tool))return;
+    if(previewMirror()!=='none'||event.button!==0||event.target.closest('button,input,select,.ws-cell-color-popover')||buildActive()||get().ui.activePanel==='source'||get().reference.adjusting||keyboardCompare||event.altKey||!get().status.hasPattern||!['select','region'].includes(get().editor.tool))return;
     const p=point(event),cell=viewport.screenToGrid(p.x,p.y);if(!cell)return;
     const color=editorService.getCell(cell.x,cell.y);if(!color)return;
     event.preventDefault();endDrag(true);
@@ -2074,7 +2591,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     store.setState({editor:{selection,selectedCell:cell,...buildActivateColorPatch(paletteIdOf(color),paletteColors(),{highlight:false})},ui:{activePanel:'edit'}});
     cellColorPopover.open();
   });
-  window.addEventListener("blur",()=>{endTouchAction(true);endDrag(true);touchPoints.clear();gesturePair=null;spaceDown=false;});
+  window.addEventListener("blur",()=>{endTouchAction(true);endDrag(true);touchPoints.clear();gesturePair=null;});
 
   // 色格墙一屏最多渲染多少个（§10 惰性渲染）。
   // 优肯 418 色一次性铺 418 个 button，且每个 button 的 title 都要查一次用量 ——
@@ -2098,10 +2615,15 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     // 盼盼 / 咪小窝的 7 个官方中文系列在这里才第一次真正出现在界面上。
     const seriesList = listPaletteSeries(palette).sort((a,b) => /^[A-Z]+$/.test(a.key) && /^[A-Z]+$/.test(b.key) ? a.key.localeCompare(b.key, 'en', { numeric: true }) : 0);
     $("#ws-palette-categories").innerHTML = seriesList.length
-      ? [`<button type="button" data-ws-category="all" class="${series === "all" ? "active" : ""}">全部 ${palette.length}</button>`,
-        ...seriesList.map((entry) => `<button type="button" data-ws-category="${esc(entry.key)}" class="${series === entry.key ? "active" : ""}" title="${esc(entry.label)} · ${entry.count} 色">${esc(entry.label)} ${entry.count}</button>`)].join("")
+      ? [`<button type="button" data-ws-category="all" aria-label="全部颜色" class="${series === "all" ? "active" : ""}">全</button>`,
+        ...seriesList.map((entry) => `<button type="button" data-ws-category="${esc(entry.key)}" class="${series === entry.key ? "active" : ""}">${esc(entry.label)}</button>`)].join("")
       : "";
-    $("#ws-recent-colors").innerHTML = state.editor.recentColors.length ? `最近 · ${state.editor.recentColors.map((code)=>`<button type="button" data-ws-pick="${esc(code)}">${colorChip(editorService.resolveColor(code),code)}</button>`).join("")}` : "";
+    $("#ws-recent-colors").innerHTML = state.editor.recentColors.length ? `<span class="ws-recent-label">最近</span>${state.editor.recentColors.map(code=>{
+      const color=editorService.resolveColor(code);if(!color)return '';
+      const id=paletteIdOf(color);
+      const hex = color.hex || `rgb(${color.rgb?.join(',')})`;
+      return `<button type="button" data-ws-pick="${esc(code)}" aria-label="${esc(code)}" class="${selectedId===id?'active':''}"><span data-ws-color-pick="${esc(id)}" style="--pick-base:${esc(hex)};background:${esc(hex)};color:${swatchInk(color)}">${esc(color.code)}</span></button>`;
+    }).join('')}` : "";
     // 签名守卫：paint 会被高频调用（悬停、选区、缩放），签名不变就不重建 DOM。
     const matched = filterPaletteColors(palette, { series: series === "all" ? PALETTE_SERIES_ALL : series, query }).sort((a,b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }));
     const shown = pickerExpanded ? matched : matched.slice(0, PICKER_PAGE);
@@ -2110,7 +2632,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const cards = shown.map((color) => {
       const id = paletteIdOf(color);
       const used = usage.get(id) || 0;
-      return `<button type="button" data-ws-pick="${esc(color.code)}" aria-label="${esc(color.code)}" title="${esc(color.code)}${used ? ` · 图上 ${used} 颗` : " · 未使用"}" class="${selectedId === id ? "active" : ""}"><span data-ws-color-pick="${esc(id)}" style="background:${esc(color.hex)};color:${swatchInk(color)}">${esc(color.code)}</span></button>`;
+      return `<button type="button" data-ws-pick="${esc(color.code)}" aria-label="${esc(color.code)}${used ? `，图上 ${used} 颗` : "，未使用"}" class="${selectedId === id ? "active" : ""}"><span data-ws-color-pick="${esc(id)}" style="--pick-base:${esc(color.hex)};background:${esc(color.hex)};color:${swatchInk(color)}">${esc(color.code)}</span></button>`;
     });
     const more = !pickerExpanded && matched.length > shown.length
       ? `<button type="button" class="ws-picker-more" id="ws-picker-more">显示其余 ${matched.length - shown.length} 色</button>`
@@ -2128,6 +2650,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   let boardSplitSignature = "";
   let boardSplitCache = null;
   const paint = (state, patch = {}) => {
+    if(documentTransition)return;
     if (state.editor.outlinePreview && patch.editor && ["selection","selectedCell","selectedPaletteId"].some((key)=>Object.prototype.hasOwnProperty.call(patch.editor,key))) {
       store.setState({editor:{outlinePreview:null}}); return;
     }
@@ -2213,14 +2736,14 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-summary-grid").textContent = hasPattern ? `${summaryResult.width} × ${summaryResult.height}` : '—';
     $("#ws-summary-beads").textContent = (hasPattern ? state.stats.totalBeads : 0).toLocaleString('zh-CN',{useGrouping:false});
     $("#ws-project-meta").textContent = hasPattern
-      ? `${state.canvas.width}×${state.canvas.height} · ${state.stats.usedColors}色 · ${state.stats.totalBeads.toLocaleString("zh-CN", { useGrouping: false })}颗 · ${activePalette.key}`
-      : hasSource ? "图片已导入 · 等待生成" : "尚未创建图纸";
+      ? `${state.canvas.width}×${state.canvas.height}，${state.stats.usedColors}色，${state.stats.totalBeads.toLocaleString("zh-CN", { useGrouping: false })}颗，${activePalette.key}`
+      : hasSource ? "图片已导入，等待生成" : "尚未创建图纸";
     // Stage C0 §11：Tab 切换只有 **一个真源** —— `state.ui.activePanel`。
     // 这里只负责把真源映射到 DOM（active 类 + panel.hidden），不持有任何自己的 tab 状态。
     right.querySelector(".ws-side-tabs").querySelectorAll("[data-ws-panel]").forEach((button) => { button.classList.toggle("active", button.dataset.wsPanel === state.ui.activePanel); button.disabled = button.dataset.wsPanel === "source" && !hasSource || button.dataset.wsPanel === "build" && !hasPattern; });
     $("#ws-tool-options").hidden = !toolParametersOpen;
     const titles = { project: "作品", source: "图片调整", generation: "生成", color: "色彩", edit: "对象与属性", check: "检查", material: "材料", build: "施工图预览" };
-    const subtitles = { project: "当前设计", source: "原图对象", generation: "输出规格", color: "色号与用量", edit: "选中对象", check: "校验结果", material: "备料与台账", build: "临时查看 · 返回编辑保留原视口" };
+    const subtitles = { project: "当前设计", source: "原图对象", generation: "输出规格", color: "色号与用量", edit: "选中对象", check: "校验结果", material: "备料与台账", build: "临时查看，返回编辑保留原视口" };
     $("#ws-inspector-title").textContent = titles[state.ui.activePanel] || "";
     const subtitleNode = $("#ws-inspector-subtitle");
     if (subtitleNode) subtitleNode.textContent = subtitles[state.ui.activePanel] || "";
@@ -2233,10 +2756,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     sourceCanvas.hidden = !sourceActive; layers.style.visibility = sourceActive ? "hidden" : "visible";
     cropHandles.hidden=!sourceActive;sourceLegacyControls.hidden=!sourceActive;
     sourceAdjustments.sync();
+    sourceExpansion.sync();
     if (sourceActive || sourceImageUrl !== bridge.getResult().sourceOriginalUrl) requestSourceDraw();
     $("#ws-bead-size").value = String(state.canvas.beadSize);
     $("#ws-physical-size").textContent = state.status.dirty && !bridge.getResult().manualEdited ? "待重新生成" : hasPattern ? `${(state.canvas.width * state.canvas.beadSize / 10).toFixed(1)} × ${(state.canvas.height * state.canvas.beadSize / 10).toFixed(1)} cm` : "—";
-    $("#ws-used-colors").textContent = hasPattern ? `实际使用 ${state.stats.usedColors} 色 · ${state.stats.totalBeads.toLocaleString("zh-CN", { useGrouping: false })} 颗${state.palette.maxColors > 0 && state.stats.usedColors > state.palette.maxColors ? ` · 手动编辑超过生成限制 ${state.palette.maxColors} 色` : ""}` : "尚未生成";
+    $("#ws-used-colors").textContent = hasPattern ? `实际使用 ${state.stats.usedColors} 色，${state.stats.totalBeads.toLocaleString("zh-CN", { useGrouping: false })} 颗${state.palette.maxColors > 0 && state.stats.usedColors > state.palette.maxColors ? `，手动编辑超过生成限制 ${state.palette.maxColors} 色` : ""}` : "尚未生成";
     // §12：横向用色统计条。按 gridRevision 判陈旧 —— 只在图纸真的变了才重建，
     // 悬停/选区这类高频 paint 不会碰它。
     renderUsageIfStale();
@@ -2268,11 +2792,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       // 来源色多选框保持 <select multiple>：它的选项来自**图上用到的颜色**（通常几十个），
       // 不是整份色板，所以没有 418 选项的问题，保留多选语义更省事。
       const priorSources=new Set([...$("#ws-merge-sources").selectedOptions].map((option)=>option.value));
-      const mergeOptions=state.stats.colors.map((color)=>{const resolved=editorService.resolveColor(color.code),id=paletteIdOf(resolved);return `<option value="${esc(id)}" ${priorSources.has(id)?"selected":""}>${esc(color.code)} · ${color.count}颗</option>`;}).join("");
+      const mergeOptions=state.stats.colors.map((color)=>{const resolved=editorService.resolveColor(color.code),id=paletteIdOf(resolved);return `<option value="${esc(id)}" ${priorSources.has(id)?"selected":""}>${esc(color.code)}，${color.count}颗</option>`;}).join("");
       $("#ws-merge-sources").innerHTML=mergeOptions;
-      $("#ws-merge-source-colors").innerHTML=state.stats.colors.map((color)=>{const resolved=editorService.resolveColor(color.code),id=paletteIdOf(resolved);return `<label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-ws-merge-source="${esc(id)}" ${priorSources.has(id)?"checked":""}>${colorChip(resolved,color.code)} · ${color.count}颗</label>`;}).join("");
+      $("#ws-merge-source-colors").innerHTML=state.stats.colors.map((color)=>{const resolved=editorService.resolveColor(color.code),id=paletteIdOf(resolved);return `<label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-ws-merge-source="${esc(id)}" ${priorSources.has(id)?"checked":""}>${colorChip(resolved,color.code)}，${color.count}颗</label>`;}).join("");
     }
-    const checks = bridge.getChecks(); $("#ws-check-results").innerHTML = hasPattern ? `<p>尺寸：${state.canvas.width} × ${state.canvas.height}</p><p>颜色：${state.stats.usedColors} 色${checks.validation?.valid === false ? " · 超出当前上限" : " · 已校验"}</p>${checks.structural ? `<p>结构检测：${esc(JSON.stringify(checks.structural))}</p>` : ""}` : "生成后显示可验证的尺寸、色数与结构报告。";
+    const checks = bridge.getChecks(); $("#ws-check-results").innerHTML = hasPattern ? `<p>尺寸：${state.canvas.width} × ${state.canvas.height}</p><p>颜色：${state.stats.usedColors} 色${checks.validation?.valid === false ? "，超出当前上限" : "，已校验"}</p>${checks.structural ? `<p>结构检测：${esc(JSON.stringify(checks.structural))}</p>` : ""}` : "生成后显示可验证的尺寸、色数与结构报告。";
     // ── Stage C0 §4：生成状态（「正在分析图片…」这类人话）也进「生成」面板 ──
     // 文案只从 state.status.generationPhase 取，**不在这里重写一份**（app.js 的
     // PHASE_LABELS 是唯一来源，见 tests/generation-status-notice.test.mjs §16）。
@@ -2282,7 +2806,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
         ? `生成失败：${state.status.generationError}`
         : state.status.generating
           ? (state.status.generationPhase || "正在生成")
-          : bridge.getResult().manualEdited ? "已手动编辑 · 可重新生成覆盖" : hasPattern ? "已生成" : hasSource ? "图片已导入 · 等待生成" : "尚未生成";
+          : bridge.getResult().manualEdited ? "已手动编辑，可重新生成覆盖" : hasPattern ? "已生成" : hasSource ? "图片已导入，等待生成" : "尚未生成";
     }
     renderMaterial(state);
     viewBar.querySelectorAll("[data-ws-view]").forEach((button) => {
@@ -2330,8 +2854,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     // 关覆盖且真有阻挡时，必须把「下一步该做什么」写出来 —— 用户当时卡的就是这一步：
     // 预览 0 颗、应用灰着，界面上没有任何一句话说明原因和解法。
     const outlineSummary=$("#ws-outline-summary");
-    outlineSummary.textContent=outlinePreview?(outlinePreview.overwrite?`候选 ${outlinePreview.candidateCount} · 描边 ${outlinePreview.cells.length} 颗${outlinePreview.blockedCount?`（其中覆盖原有 ${outlinePreview.blockedCount} 颗）`:""}`:`候选 ${outlinePreview.candidateCount} · 新增 ${outlinePreview.cells.length} 颗${outlinePreview.blockedCount?` · ${outlinePreview.blockedCount} 颗被周边颜色挡住，勾选「覆盖周边颜色」可替换`:""}`):"选好描边色号后点「预览描边」，默认给整个作品描外轮廓。";
-    outlineSummary.title=outlinePreview&&!outlinePreview.overwrite&&outlinePreview.blockedCount?"描边只能落在空格上。紧贴范围的格子已经有颜色时会被挡住 —— 勾选「覆盖周边颜色」即可把这些格子替换成描边色。":"";
+    outlineSummary.textContent=outlinePreview?.position==="inner"?`内描边：替换最外层 ${outlinePreview.cells.length} 颗已有豆格，不增加豆格`:outlinePreview?(outlinePreview.overwrite?`候选 ${outlinePreview.candidateCount}，描边 ${outlinePreview.cells.length} 颗${outlinePreview.blockedCount?`（其中覆盖原有 ${outlinePreview.blockedCount} 颗）`:""}`:`候选 ${outlinePreview.candidateCount}，新增 ${outlinePreview.cells.length} 颗${outlinePreview.blockedCount?`，${outlinePreview.blockedCount} 颗被周边颜色挡住，勾选「覆盖周边颜色」可替换`:""}`):($("#ws-outline-position").value==="inner"?"内描边会替换作品最外层已有豆格，不增加豆格或改变尺寸。":"外描边会在作品轮廓外侧增加豆格。");
+    outlineSummary.title=outlinePreview?.position!=="inner"&&outlinePreview&&!outlinePreview.overwrite&&outlinePreview.blockedCount?"描边只能落在空格上。紧贴范围的格子已经有颜色时会被挡住 —— 勾选「覆盖周边颜色」即可把这些格子替换成描边色。":"";
     $("#ws-outline-apply").disabled=!outlinePreview?.cells?.length;$("#ws-outline-cancel").disabled=!outlinePreview;
     $("#ws-symmetry-mode").value = state.editor.symmetryMode || "none";
     $("#ws-symmetry-mode").disabled = !hasPattern;
@@ -2362,19 +2886,24 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const inspectedColor = replacementSourceId ? (editorService.getPaletteColors().find((color) => paletteIdOf(color) === replacementSourceId) || selectedColor) : null;
     const inspectedCount = replacementSourceId ? editorService.getColorUsage(replacementSourceId) : 0;
     const paletteCurrent=$("#ws-palette-current"),paletteCurrentColor=editorService.resolveColor(selectedPaletteId);
-    if(paletteCurrent)paletteCurrent.innerHTML=paletteCurrentColor?`<strong>当前</strong>${colorChip(paletteCurrentColor)}`:"当前颜色：未选择";
-    // 当前色前后各 2 色（同一份色板顺序，同一个 data-ws-pick 通道）。
+    if(paletteCurrent){
+      // --pick-base 给「当前色块」的实线粗框定色（框色由色块自身派生，见 workspace.css ③）。
+      if(paletteCurrentColor)paletteCurrent.style.setProperty("--pick-base",paletteCurrentColor.hex||"#8a8a8a");
+      else paletteCurrent.style.removeProperty("--pick-base");
+      paletteCurrent.innerHTML=paletteCurrentColor?`<strong>当前</strong>${colorChip(paletteCurrentColor)}`:"当前颜色：未选择";
+    }
+    // Use existing perceptual ramp metrics, not neighbouring palette indices.
     const neighborsNode=$("#ws-color-neighbors");
     if(neighborsNode){
       const paletteList=editorService.getPaletteColors();
-      const currentIndex=selectedPaletteId?paletteList.findIndex((color)=>paletteIdOf(color)===selectedPaletteId):-1;
-      if(currentIndex<0){neighborsNode.hidden=true;neighborsNode.innerHTML="";}
+      const neighborColors=colorNeighborRamp(paletteList,selectedPaletteId,rampCache().cache);
+      if(!neighborColors.length){neighborsNode.hidden=true;neighborsNode.innerHTML="";}
       else{
         const items=[];
-        for(let offset=-2;offset<=2;offset++){
-          const color=paletteList[currentIndex+offset];if(!color)continue;
-          const isCurrent=offset===0,code=color.code;
-          items.push(`<button type="button" data-ws-pick="${esc(code)}" class="${isCurrent?"is-current":""}" title="${esc(code)}" aria-label="${esc(code)}"${isCurrent?' aria-current="true"':""}>${colorChip(color)}</button>`);
+        for(const [index,color] of neighborColors.entries()){
+          if(!color){items.push('<span class="ws-neighbor-empty" aria-hidden="true"></span>');continue;}
+          const isCurrent=index===2,code=color.code;
+          items.push(`<button type="button" data-ws-pick="${esc(code)}" class="${isCurrent?"is-current":""}" style="--pick-base:${esc(color.hex||"#8a8a8a")}" title="${esc(code)}" aria-label="${esc(code)}"${isCurrent?' aria-current="true"':""}>${colorChip(color)}</button>`);
         }
         neighborsNode.innerHTML=items.join("");
         neighborsNode.hidden=false;
@@ -2385,7 +2914,17 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const selectionTotal = [...selectionUsage.values()].reduce((sum, count) => sum + count, 0);
     well.dataset.tool=state.editor.tool;
     const selectionActions=$('#ws-selection-actionbar');
-    if(selectionActions){selectionActions.hidden=!hasSelection;selectionActions.querySelector('strong').textContent=`已选 ${selectionTotal} 颗 · ${selectionUsage.size} 色`;}
+    if (selectionActions) {
+      const singleCell = !hasSelection && selectedColor && ["select","region"].includes(state.editor.tool);
+      selectionActions.hidden = !hasSelection && !singleCell;
+      selectionActions.querySelector("strong").textContent = hasSelection ? `已选 ${selectionTotal} 颗，${selectionUsage.size} 色` : "已选 1 颗";
+      for (const action of selectionActions.querySelectorAll("button:not(#ws-selection-open-color)")) action.hidden = !hasSelection;
+    }
+    const selectionCurrentColor=$('#ws-selection-use-current');
+    if(selectionCurrentColor){
+      selectionCurrentColor.textContent=`换为当前色${paletteCurrentColor ? ` ${paletteCurrentColor.code}` : ''}`;
+      selectionCurrentColor.disabled=!hasSelection||!paletteCurrentColor||!selectionTotal||selectionTotal===(selectionUsage.get(paletteIdOf(paletteCurrentColor))||0);
+    }
     const selectionSourceCount = selectionTotal;
     $("#ws-current-color-summary").innerHTML = inspectedColor
       ? `<strong>当前：${esc(inspectedColor.code)}</strong><span class="ws-current-color-swatch" style="background:${esc(inspectedColor.hex || "#cccccc")}"></span><b>${inspectedCount.toLocaleString("zh-CN", { useGrouping: false })}颗</b>`
@@ -2395,7 +2934,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (hasSelection) {
       const width = state.editor.selection.x1 - state.editor.selection.x0 + 1;
       const height = state.editor.selection.y1 - state.editor.selection.y0 + 1;
-      $("#ws-selection-palette-summary").textContent = `${width} × ${height} · ${selectionTotal.toLocaleString("zh-CN", { useGrouping: false })} 颗 · ${selectionUsage.size} 色`;
+      $("#ws-selection-palette-summary").textContent = `${width} × ${height}，${selectionTotal.toLocaleString("zh-CN", { useGrouping: false })} 颗，${selectionUsage.size} 色`;
       $("#ws-selection-palette-list").innerHTML = [...selectionUsage]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([paletteId, count]) => { const color = paletteById.get(paletteId); return `<button type="button" data-ws-inspect-palette="${esc(paletteId)}">${colorChip(color,paletteId)}<small>${count}颗</small></button>`; }).join("");
@@ -2409,7 +2948,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-similar-colors").innerHTML = similar.length
       ? similar.map((color) => {
         const used = editorService.getColorUsage(color.paletteId), delta = Number(color.distance ?? 0).toFixed(1);
-        return `<button type="button" data-ws-similar-target="${esc(color.paletteId)}" title="${esc(color.name || color.code)} · ΔE ${delta}${used ? ` · 图上 ${used} 颗` : ""}">${colorChip(color)}</button>`;
+        return `<button type="button" data-ws-similar-target="${esc(color.paletteId)}" title="${esc(color.name || color.code)}，ΔE ${delta}${used ? `，图上 ${used} 颗` : ""}">${colorChip(color)}</button>`;
       }).join("")
       : '<span class="ws-note">选择当前颜色后显示推荐。</span>';
     const rampBaseId = state.editor.rampBasePaletteId || selectedPaletteId;
@@ -2431,10 +2970,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-ramp-regenerate").disabled=!selectedPaletteId;
     rampTarget.disabled=activeRampIndex<0||!activeRampId;
     const targetSelect = $("#ws-current-color-target");
-    targetSelect.disabled = !selectedPaletteId;
+    targetSelect.disabled = !selectedPaletteId && !(hasSelection ? selectionTotal : selectedColor);
     const targetColor = editorService.resolveColor(targetSelect.value);
+    if (localRecolorScope) localRecolorColor = targetColor;
     $("#ws-current-color-impact").innerHTML = inspectedColor && targetColor
-      ? `${colorChip(inspectedColor)} → ${colorChip(targetColor)} · 全局 ${inspectedCount.toLocaleString("zh-CN", { useGrouping: false })} 颗${hasSelection ? ` · 选区全部 ${selectionTotal.toLocaleString("zh-CN", { useGrouping: false })} 颗` : ""}`
+      ? `${colorChip(inspectedColor)} → ${colorChip(targetColor)}，全局 ${inspectedCount.toLocaleString("zh-CN", { useGrouping: false })} 颗${hasSelection ? `，选区全部 ${selectionTotal.toLocaleString("zh-CN", { useGrouping: false })} 颗` : ""}`
       : selectedPaletteId ? `当前颜色共 ${inspectedCount.toLocaleString("zh-CN", { useGrouping: false })} 颗` : "选择当前颜色后显示替换数量。";
     $("#ws-current-color-replace").textContent = inspectedColor ? `全局替换 ${inspectedColor.code}` : "全局替换";
     $("#ws-current-color-replace").disabled = !selectedPaletteId || !targetColor || !inspectedCount;
@@ -2444,6 +2984,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     localReplace.textContent=hasSelection?'选区全部换色':'仅替换此格';
     localReplace.dataset.scope=hasSelection?`选中 ${localCount} 颗换色`:'仅当前 1 格换色';
     localReplace.disabled=!targetColor||!localCount||localTargetCount===localCount;
+    clearStaleLocalRecolor();
+    localRecolorToggle.disabled = localReplace.disabled && !localRecolorScope;
     localReplace.title=!targetColor?'请先选择替换色':!localCount?'选区内没有有色格':localTargetCount===localCount?'选区内已全部是目标色':'';
     // §17：低频色阈值档位 ≤3 / ≤5 / ≤10，**默认 ≤5**。
     // 旧默认是 3（而且 select 的首项就是 3，浏览器默认选中它），档位里也没有 10。
@@ -2455,14 +2997,16 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       paletteId: entry.paletteId,
       cells: entry.cells,
       severity: entry.count <= 1 ? "high" : entry.count <= 2 ? "medium" : "low",
-      label: `${entry.code} · ${entry.count}颗`,
+      label: `${entry.code}，${entry.count}颗`,
       meta: { code: entry.code, count: entry.count },
     }));
     const tinyMaxSize = Number($("#ws-tiny-threshold").value || 3);
-    if (hasPattern && (structuralCache.revision !== gridRevision || structuralCache.tinyMaxSize !== tinyMaxSize)) {
+    const needsStructuralScan = state.ui.activePanel === "check" || inspectionState.active || diagnosticOverlayVisible;
+    if (hasPattern && needsStructuralScan && (structuralCache.revision !== gridRevision || structuralCache.tinyMaxSize !== tinyMaxSize)) {
       structuralCache = { revision:gridRevision, tinyMaxSize, value:buildStructuralDiagnostics(bridge.getResult().grid,editorService.getPaletteColors(),{tinyMaxSize}) };
     }
-    const structural = hasPattern ? structuralCache.value : { isolated:[],tiny:[],edge:[] };
+    const structural = hasPattern && structuralCache.revision === gridRevision && structuralCache.tinyMaxSize === tinyMaxSize
+      ? structuralCache.value : { isolated:[],tiny:[],edge:[] };
     const allIssues = [...rareIssues, ...structural.isolated, ...structural.tiny, ...structural.edge];
     const category = $("#ws-diagnostic-category").value || "all";
     const severity = $("#ws-diagnostic-severity").value || "all";
@@ -2477,15 +3021,15 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const visibleCounts = new Map();
     allIssues.filter((issue) => !ignoredIssueKeys.has(stableIssueKey(issue))).forEach((issue) => visibleCounts.set(issue.type,(visibleCounts.get(issue.type)||0)+1));
     const countRows = [["rare-color","低频颜色",visibleCounts.get("rare-color")||0],["isolated-pixel","孤立像素",visibleCounts.get("isolated-pixel")||0],["tiny-region","微小区域",visibleCounts.get("tiny-region")||0],["edge-contamination","边缘污染",visibleCounts.get("edge-contamination")||0]];
-    $("#ws-diagnostic-counts").innerHTML = countRows.map(([type,label,count]) => `<button type="button" data-ws-diagnostic-category="${type}" class="${category===type?"active":""}"><span>${label}</span><b>${count}</b></button>`).join("");
+    $("#ws-diagnostic-counts").innerHTML = countRows.map(([type,label,count]) => `<button type="button" data-ws-diagnostic-category="${type}" class="${category===type?"active":""}"><span>${label}</span><b>${structural.deferred&&type!=="rare-color"?"—":count}</b></button>`).join("");
     const currentIssue = currentInspectionIssue(inspectionState);
     const issueCellCount = currentIssue?.cells?.length || 0;
-    $("#ws-inspection-title").textContent = `问题巡检 · ${issues.length}项`;
+    $("#ws-inspection-title").textContent = `问题巡检，${issues.length}项`;
     $("#ws-inspection-toggle").textContent = inspectionState.active ? "结束巡检" : "开始巡检";
     $("#ws-inspection-toggle").disabled = !issues.length;
     const typeNames = {"rare-color":"低频颜色","isolated-pixel":"孤立像素","tiny-region":"微小区域","edge-contamination":"边缘污染"};
     const suggestion = currentIssue?.meta?.suggestedPaletteId ? editorService.resolveColor(currentIssue.meta.suggestedPaletteId) : null;
-    $("#ws-inspection-current").innerHTML = currentIssue ? `${esc(typeNames[currentIssue.type] || currentIssue.type)} · ${esc(currentIssue.label)} ${colorChip(editorService.resolveColor(currentIssue.paletteId))}${suggestion ? ` · 建议颜色 ${colorChip(suggestion)}` : ""}` : "当前没有符合筛选的问题。";
+    $("#ws-inspection-current").innerHTML = currentIssue ? `${esc(typeNames[currentIssue.type] || currentIssue.type)}，${esc(currentIssue.label)} ${colorChip(editorService.resolveColor(currentIssue.paletteId))}${suggestion ? `，建议颜色 ${colorChip(suggestion)}` : ""}` : structural.deferred ? "超大图暂不自动扫描整图结构。" : "当前没有符合筛选的问题。";
     $("#ws-inspection-status").textContent = currentIssue ? `${inspectionState.index + 1} / ${issues.length}` : "0 / 0";
     $("#ws-inspection-cell-status").textContent = issueCellCount ? `${inspectionState.cellIndex + 1} / ${issueCellCount}` : "0 / 0";
     $("#ws-inspection-prev").disabled = !inspectionState.active || inspectionState.index <= 0;
@@ -2495,7 +3039,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const currentRepair = currentIssue ? repairSuggestions.find((item) => item.issueKey === stableIssueKey(currentIssue)) : null;
     const confidenceNames = { high:"高置信", medium:"中置信", low:"低置信" };
     $("#ws-repair-current").innerHTML = currentRepair
-      ? `<strong>建议 ${colorChip(editorService.resolveColor(currentRepair.targetPaletteId),currentRepair.targetPaletteId)} · ${confidenceNames[currentRepair.confidenceLevel]}</strong><br>${esc(currentRepair.reasonText)}<br>仅修改问题对应 ${currentRepair.cells.length} 颗拼豆。`
+      ? `<strong>建议 ${colorChip(editorService.resolveColor(currentRepair.targetPaletteId),currentRepair.targetPaletteId)}，${confidenceNames[currentRepair.confidenceLevel]}</strong><br>${esc(currentRepair.reasonText)}<br>仅修改问题对应 ${currentRepair.cells.length} 颗拼豆。`
       : "当前问题没有可用的真实色卡修复建议。";
     // §21：改用共享 datalist（留空 = 采用建议颜色，与原空选项语义一致）。
     const repairTarget = $("#ws-repair-target");
@@ -2505,19 +3049,20 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-repair-apply").textContent = repairTarget.value ? "采用选择颜色" : "采用建议";
     $("#ws-repair-ignore").disabled = !currentIssue;
     $("#ws-repair-cancel-preview").hidden = !repairPreview;
-    $("#ws-repair-counts").textContent = `高 ${repairQueue.counts.high} · 中 ${repairQueue.counts.medium} · 低 ${repairQueue.counts.low} · 冲突 ${repairQueue.conflicts.length}`;
+    $("#ws-repair-counts").textContent = `高 ${repairQueue.counts.high}，中 ${repairQueue.counts.medium}，低 ${repairQueue.counts.low}，冲突 ${repairQueue.conflicts.length}`;
     $("#ws-repair-review-high").disabled = !repairQueue.counts.high;
     $("#ws-repair-review-all").disabled = !repairSuggestions.length;
     $("#ws-repair-apply-high").disabled = !repairQueue.highPlan.changes.length;
-    $("#ws-repair-apply-high").textContent = repairQueue.highPlan.changes.length ? `应用全部高置信 · ${repairQueue.highPlan.changes.length}颗` : "应用全部高置信建议";
-    $("#ws-cell-details").innerHTML = state.editor.selection ? `<strong>${esc({rectangle:"矩形", "same-color":"同色",connected:"连通", "magic-wand":"魔棒", inverse:"反选", selection:"区域"}[state.editor.selection.kind] || "区域")}选区 · ${selectionCells(state.editor.selection, state.canvas.width, state.canvas.height).length.toLocaleString("zh-CN", { useGrouping: false })} 豆</strong><p>X ${state.editor.selection.x0 + 1}–${state.editor.selection.x1 + 1} · Y ${state.editor.selection.y0 + 1}–${state.editor.selection.y1 + 1}</p><p>选区换色、擦除与描边仅影响对应豆格。方向键可整体搬移。</p>` : selected ? `<strong>${esc(selectedColor?.code || "空白")}</strong><p>位置 · X ${selected.x + 1} / Y ${selected.y + 1}</p><p>${selectedColor ? `${esc(selectedColor.hex || "")} · RGB ${esc(selectedColor.rgb?.join(",") || "")}` : "真正空豆"}</p><p>使用 · ${selectedColor ? editorService.getColorUsage(paletteIdOf(selectedColor)).toLocaleString("zh-CN", { useGrouping: false }) : 0} 颗</p>` : "用选择工具点击画布中的一颗豆。";
+    $("#ws-repair-apply-high").textContent = repairQueue.highPlan.changes.length ? `应用全部高置信，${repairQueue.highPlan.changes.length}颗` : "应用全部高置信建议";
+    $("#ws-cell-details").innerHTML = state.editor.selection ? `<strong>${esc({rectangle:"矩形", "same-color":"同色",connected:"连通", "magic-wand":"魔棒", inverse:"反选", selection:"区域"}[state.editor.selection.kind] || "区域")}选区，${selectionCellCount(state.editor.selection, state.canvas.width, state.canvas.height).toLocaleString("zh-CN", { useGrouping: false })} 豆</strong><p>X ${state.editor.selection.x0 + 1}–${state.editor.selection.x1 + 1}，Y ${state.editor.selection.y0 + 1}–${state.editor.selection.y1 + 1}</p><p>选区换色、擦除与描边仅影响对应豆格。方向键可整体搬移。</p>` : selected ? `<strong>${esc(selectedColor?.code || "空白")}</strong><p>位置，X ${selected.x + 1} / Y ${selected.y + 1}</p><p>${selectedColor ? `${esc(selectedColor.hex || "")}，RGB ${esc(selectedColor.rgb?.join(",") || "")}` : "真正空豆"}</p><p>使用，${selectedColor ? editorService.getColorUsage(paletteIdOf(selectedColor)).toLocaleString("zh-CN", { useGrouping: false }) : 0} 颗</p>` : "用选择工具点击画布中的一颗豆。";
     if (!state.editor.selection && selectedColor) $("#ws-cell-details strong").innerHTML = colorChip(selectedColor);
-    const toolInfo = {select:"选择 · 点击查看豆格",bead:"单豆 · 选中色号后点击豆格",brush:"画笔 · 拖动为一笔历史，笔宽见检查器",eraser:"橡皮 · 拖动擦成真正空豆，笔宽见检查器",fill:"填充 · 四方向连续色块",line:"直线 · 从起点拖到终点，Shift 吸附 45°",rect:"矩形 · 拖出外接框，Shift 约束正方形",ellipse:"圆形 · 拖出外接框，Shift 约束正圆",heart:"心形 · 拖出外接框绘制",diamond:"菱形 · 拖出外接框绘制",star:"五角星 · 拖出外接框绘制",region:"框选 · 拖出矩形选区",wand:"魔棒 · 按色差容差圈选连续区域，Shift 叠加 / Alt 减掉",same:"同色选择 · 点击任意豆格",connected:"连通选择 · 点击连续色块",eyedropper:"取色 · 点击豆格设置当前色","source-eyedropper":"原图取色 · 点击中央原图",outline:"描边 · 先选择区域再应用",replace:"换色 · 在色彩面板设置色号",pan:"移动 · 拖动画布",text:"文字 · 点画布放一个文字图层，拖动可移动；调好字体/颜色/字号后点「向下合并」写进图纸"};
-    const inkLabel=state.editor.tool==="brush"&&state.editor.inkMode!=="normal"?(state.editor.inkMode==="darker"?" · 加深":" · 提亮"):"";
+    const toolInfo = {select:"选择：点击查看豆格",bead:"单豆：选中色号后点击豆格",brush:"画笔：拖动为一笔历史，笔宽见检查器",eraser:"橡皮：拖动擦成真正空豆，笔宽见检查器",fill:"填充：四方向连续色块",line:"直线：从起点拖到终点，Shift 吸附 45°",rect:"矩形：拖出外接框，Shift 约束正方形",ellipse:"圆形：拖出外接框，Shift 约束正圆",heart:"心形：拖出外接框绘制",diamond:"菱形：拖出外接框绘制",star:"五角星：拖出外接框绘制",region:"框选：拖出矩形选区",wand:"魔棒：按色差容差圈选连续区域，Shift 叠加 / Alt 减掉",same:"同色选择：点击任意豆格",connected:"连通选择：点击连续色块",eyedropper:"取色：点击豆格设置当前色","source-eyedropper":"原图取色：点击中央原图",outline:"描边：先选择区域再应用",replace:"换色：在色彩面板设置色号",pan:"移动：拖动画布",text:"文字：点画布放一个文字图层，拖动可移动；调好字体/颜色/字号后点「向下合并」写进图纸"};
+    toolInfo.eyedropper = '取色：右键取作品色，Shift + 右键取原图色';
+    const inkLabel=state.editor.tool==="brush"&&state.editor.inkMode!=="normal"?(state.editor.inkMode==="darker"?"，加深":"，提亮"):"";
     const dockToolEl=$("#ws-dock-tool");
-    if(dockToolEl)dockToolEl.textContent=`当前 ${(toolInfo[state.editor.tool]||"工具").split("·")[0].trim()}${inkLabel}`;
+    if(dockToolEl)dockToolEl.textContent=`当前 ${(toolInfo[state.editor.tool]||"工具").split("：")[0].trim()}${inkLabel}`;
     const toolSelectedId = readCurrentPaletteId(state.editor);
-    $("#ws-tool-details").innerHTML = `${esc(toolInfo[state.editor.tool] || state.editor.tool)}${esc(inkLabel)}${toolSelectedId ? ` · 当前 ${colorChip(editorService.resolveColor(toolSelectedId),toolSelectedId)}` : ""}`;
+    $("#ws-tool-details").innerHTML = `${esc(toolInfo[state.editor.tool] || state.editor.tool)}${esc(inkLabel)}${toolSelectedId ? `，当前 ${colorChip(editorService.resolveColor(toolSelectedId),toolSelectedId)}` : ""}`;
     for (const picker of paletteColorPickers) picker?.sync();
     $("#ws-history-label").textContent = editorService.getHistory().at(-1)?.label || "";
     $("#ws-undo").disabled = !state.editor.history.canUndo; $("#ws-redo").disabled = !state.editor.history.canRedo;
@@ -2532,6 +3077,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     for (const tool of ["select", "bead", "text", "brush", "eraser", "fill", "line", "rect", "ellipse", "heart", "diamond", "star", "region", "wand", "same", "connected", "eyedropper", "pan"]) {
       gridToolbar.setToolDisabled(tool, !hasPattern);
     }
+    pathShapeButton.disabled = !hasPattern;
     // 尺寸控件的可用性**不在这里**决定 —— 见 syncSizeUi()。
     // 拆成两处会漏：权威变更走 libms:source-dimensions → syncSizeUi()，那条路径不经过 paint()。
     $("#ws-source-pick-mode").disabled = !hasSource;
@@ -2576,7 +3122,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
         boardSplitCache = exportV2.split();
       }
       const split = boardSplitCache;
-      $("#ws-board-summary").textContent = split.needsSplit ? `${state.canvas.width}×${state.canvas.height} · ${split.columns}列 × ${split.rows}行 · 共${split.total}块` : "当前作品无需分板";
+      $("#ws-board-summary").textContent = split.needsSplit ? `${state.canvas.width}×${state.canvas.height}，${split.columns}列 × ${split.rows}行，共${split.total}块` : "当前作品无需分板";
       $("#ws-boards-choice").disabled = !split.needsSplit;
     } else if (!hasPattern) {
       $("#ws-export-pixels").textContent = "";
@@ -2601,7 +3147,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const sources=mergeSelection(),target=$("#ws-merge-target").value;
     const total=sources.reduce((sum,id)=>sum+editorService.getColorUsage(id),0);
     const targetColor=editorService.resolveColor(target);
-    $("#ws-merge-impact").innerHTML=sources.length&&targetColor?`${sources.length} 种来源色 → ${colorChip(targetColor)} · 共影响 ${total} 颗` : "请选择来源色和目标色。";
+    $("#ws-merge-impact").innerHTML=sources.length&&targetColor?`${sources.length} 种来源色 → ${colorChip(targetColor)}，共影响 ${total} 颗` : "请选择来源色和目标色。";
     $("#ws-merge-confirm").disabled=!sources.length||!targetColor||!total;
   };
   $("#ws-color-manual-merge").addEventListener("click",()=>{const panel=$("#ws-manual-merge-panel");panel.hidden=!panel.hidden;if(!panel.hidden)updateMergeImpact();});
@@ -2647,12 +3193,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-usage-actions").hidden = !color;
     if (!color) { $("#ws-usage-similar-list").hidden = true; $("#ws-usage-similar-list").innerHTML = ""; return; }
     const count = editorService.getColorUsage(usageSelected);
-    $("#ws-usage-current").innerHTML = `${colorChip(color)} · ${count.toLocaleString("zh-CN", { useGrouping: false })} 颗`;
+    $("#ws-usage-current").innerHTML = `${colorChip(color)}<span class="ws-usage-count">，${count.toLocaleString("zh-CN", { useGrouping: false })} 颗</span>`;
   }
   function renderUsageStrip() {
     const entries = usageEntries();
     $("#ws-usage-summary").textContent = formatUsageSummary(entries);
-    $("#ws-usage-strip").innerHTML = entries.map((entry) => `<button type="button" role="listitem" data-ws-usage="${esc(entry.paletteId)}" class="ws-usage-card${usageSelected === entry.paletteId ? " active" : ""}" title="${esc(entry.code)} · ${entry.count} 颗"><span class="ws-swatch" data-ws-color-pick="${esc(entry.paletteId)}" style="background:${esc(entry.hex)};color:${swatchInk(entry)}">${esc(entry.code)}</span><em>${entry.count.toLocaleString("zh-CN", { useGrouping: false })}</em></button>`).join("") || '<p class="ws-note">生成图纸后按色号显示用量。</p>';
+    $("#ws-usage-strip").innerHTML = entries.map((entry) => `<button type="button" role="listitem" data-ws-usage="${esc(entry.paletteId)}" class="ws-usage-card${usageSelected === entry.paletteId ? " active" : ""}" title="${esc(entry.code)}，${entry.count} 颗"><span class="ws-swatch" data-ws-color-pick="${esc(entry.paletteId)}" style="background:${esc(entry.hex)};color:${swatchInk(entry)}">${esc(entry.code)}</span><em>${entry.count.toLocaleString("zh-CN", { useGrouping: false })}</em></button>`).join("") || '<p class="ws-note">生成图纸后按色号显示用量。</p>';
     $("#ws-summary-usage").innerHTML = entries.map(entry=>`<button type="button" role="listitem" class="ws-color-row${usageSelected===entry.paletteId?' active':''}" data-ws-usage="${esc(entry.paletteId)}"><span class="ws-swatch" style="background:${esc(entry.hex)}"></span><strong>${esc(entry.code)}</strong><small>${entry.count.toLocaleString('zh-CN',{useGrouping:false})} 颗</small></button>`).join('') || '<p class="ws-note">创建图纸后显示实际用色。</p>';
     $("#ws-summary-search").value = $("#ws-usage-search")?.value || '';
     $("#ws-summary-sort").value = usageSort;
@@ -2665,16 +3211,17 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
         const strip = $("#ws-usage-strip");
         const card = [...strip.querySelectorAll("[data-ws-usage]")].find(item => item.dataset.wsUsage === usageSelected);
         if (!card) return;
-        const viewportRect = strip.getBoundingClientRect(), cardRect = card.getBoundingClientRect();
-        const offset = (cardRect.left + cardRect.right - viewportRect.left - viewportRect.right) / 2;
-        if (offset) strip.scrollBy({ left: offset, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        centerUsageCard(strip, card, matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
       });
     }
   }
   function renderUsageIfStale() {
     // Brush colour is not an instruction to isolate/scroll to that usage card.
-    const selected = get().editor.highlightedPaletteId || null;
-    if (usageSelected !== selected) {
+    const selected = usageFocusPaletteId(get().editor, cell => {
+      const color = editorService.getCell(cell.x, cell.y);
+      return color ? { paletteId: paletteIdOf(color) } : null;
+    });
+    if (usageSelected !== selected || (selected && usageScrolledPaletteId !== selected)) {
       usageSelected = selected;
       renderUsageStrip();
     }
@@ -2717,15 +3264,15 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     }
     const beads = entries.reduce((sum, entry) => sum + entry.count, 0);
     const format = (value) => value.toLocaleString("zh-CN", { useGrouping: false });
-    totalNode.textContent = `${entries.length} 色 · 共 ${format(beads)} 颗`;
+    totalNode.textContent = `${entries.length} 色，共 ${format(beads)} 颗`;
     listNode.innerHTML = entries.map((entry) => `<div class="ws-material-row">${colorChip(entry)}<em>${format(entry.count)}</em></div>`).join("");
     const split = exportV2.split();
     const widthCm = (state.canvas.width * state.canvas.beadSize / 10).toFixed(1);
     const heightCm = (state.canvas.height * state.canvas.beadSize / 10).toFixed(1);
-    const size = `${state.canvas.width}×${state.canvas.height} 豆 · ${widthCm}×${heightCm} cm`;
+    const size = `${state.canvas.width}×${state.canvas.height} 豆，${widthCm}×${heightCm} cm`;
     boardNode.textContent = split.needsSplit
-      ? `${size} · 需 ${split.columns}×${split.rows} = ${split.total} 块底板`
-      : `${size} · 单块底板`;
+      ? `${size}，需 ${split.columns}×${split.rows} = ${split.total} 块底板`
+      : `${size}，单块底板`;
   }
   // §21：共享色号清单（datalist）。按色板签名缓存 —— 换品牌/换色数才重建。
   // 选项文案带上系列，这样盼盼的纯数字色号也能看出属于哪个中文系列。
@@ -2737,7 +3284,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     datalistSignature = signature;
     $("#ws-palette-datalist").innerHTML = palette.map((color) => {
       const group = typeof color.group === "string" ? color.group : "";
-      return `<option value="${esc(color.code)}">${esc(color.code)}${group ? ` · ${esc(group)}` : ""}</option>`;
+      return `<option value="${esc(color.code)}">${esc(color.code)}${group ? `，${esc(group)}` : ""}</option>`;
     }).join("");
   }
   // §13：点统计卡 = 设 currentPaletteId + 复用既有「同色高亮」（渲染层 alpha 淡化其余色，canvas-renderer.js）。
@@ -2819,7 +3366,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-current-color-target").value = button.dataset.wsSimilarTarget;
     $("#ws-current-color-target").dispatchEvent(new Event("change",{bubbles:true}));
   });
-  const generatedRampIds=(baseId,size=get().editor.rampSize||5)=>{const data=rampCache();return buildRamp(data.palette,baseId,{size,cache:data.cache}).map(color=>color.paletteId);};
+  const generatedRampIds=(baseId,size=get().editor.rampSize||5)=>{const data=rampCache();return buildRamp(data.palette,baseId,{size,cache:data.cache,preferences:bridge.getCreativeWorkspace?.().rampPreferences}).map(color=>color.paletteId);};
   $("#ws-color-ramp").addEventListener("click",event=>{
     const button=event.target.closest("[data-ws-ramp-color]");if(!button)return;
     const editor=get().editor,baseId=editor.rampBasePaletteId||editor.selectedPaletteId;
@@ -2935,7 +3482,51 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-repair-apply").textContent = $("#ws-repair-target").value ? "采用选择颜色" : "采用建议";
     renderer.requestDraw();
   });
-  $("#ws-current-color-target").addEventListener("change", () => paint(get(), { editor: { selectedPaletteId: get().editor.selectedPaletteId } }));
+  const saveEffectButton=document.createElement('button');
+  saveEffectButton.type='button';saveEffectButton.textContent='保存换色效果';
+  const outlineEffectButton=document.createElement('button');
+  outlineEffectButton.type='button';outlineEffectButton.textContent='保存描边效果';
+  const outlineWidth=document.createElement('input');outlineWidth.type='number';outlineWidth.min='1';outlineWidth.max='16';outlineWidth.value='1';outlineWidth.style.width='48px';outlineWidth.setAttribute('aria-label','描边宽度');
+  const outlinePosition=document.createElement('select');outlinePosition.setAttribute('aria-label','描边位置');
+  for(const [value,label] of [['outside','外侧'],['inside','内侧'],['center','居中']])outlinePosition.add(new Option(label,value));
+  saveEffectButton.after(outlineEffectButton,outlineWidth,outlinePosition);
+  outlineEffectButton.addEventListener('click',()=>{
+    const color=editorService.resolveColor($('#ws-current-color-target').value);
+    const cell=get().editor.selectedCell;
+    const selection=get().editor.selection||(cell?rectangularSelection(cell.x,cell.y,cell.x,cell.y,bridge.getResult().width,bridge.getResult().height):null);
+    if(!selection||!color)return;
+    const data=bridge.getCreativeWorkspace();
+    bridge.setCreativeWorkspace({...data,effects:[...data.effects,{id:crypto.randomUUID(),name:'局部描边 '+(data.effects.length+1),type:'outline',selection:structuredClone(selection),paletteId:paletteIdOf(color),enabled:true,width:Number(outlineWidth.value)||1,position:outlinePosition.value}]});
+    renderer.requestDraw();
+  });
+
+  $('#ws-selection-color-replace').after(saveEffectButton,outlineEffectButton,outlineWidth,outlinePosition);
+  saveEffectButton.addEventListener('click',()=>{
+    const color=editorService.resolveColor($('#ws-current-color-target').value);
+    const cell=get().editor.selectedCell;
+    const selection=get().editor.selection||(cell?rectangularSelection(cell.x,cell.y,cell.x,cell.y,bridge.getResult().width,bridge.getResult().height):null);
+    if(!selection||!color)return;
+    const data=bridge.getCreativeWorkspace();
+    bridge.setCreativeWorkspace({...data,effects:[...data.effects,{id:crypto.randomUUID(),name:'局部换色 '+(data.effects.length+1),type:'recolor',selection:structuredClone(selection),paletteId:paletteIdOf(color),enabled:true}]});
+    localRecolorScope=null;localRecolorToggle.checked=false;renderer.requestDraw();
+  });
+  localRecolorToggle.addEventListener("change", () => {
+    if (localRecolorToggle.checked) {
+      localRecolorScope = localRecolorContext();
+      localRecolorColor = editorService.resolveColor($("#ws-current-color-target").value);
+      if (get().view.mode === "blocks") store.setState({ view: { mode: "pattern" } });
+    } else localRecolorScope = null;
+    renderer.requestDraw();
+  });
+  $("#ws-current-color-target").addEventListener("input", (event) => {
+    if (!localRecolorScope) return;
+    localRecolorColor = editorService.resolveColor(event.target.value);
+    renderer.requestDraw();
+  });
+  $("#ws-current-color-target").addEventListener("change", () => {
+    paint(get(), { editor: { selectedPaletteId: get().editor.selectedPaletteId } });
+    if (localRecolorScope) renderer.requestDraw();
+  });
   $("#ws-selection-color-replace").addEventListener("click", () => {
     const to = $("#ws-current-color-target").value, cell=get().editor.selectedCell;
     const selection = structuredClone(get().editor.selection || (cell?rectangularSelection(cell.x,cell.y,cell.x,cell.y,bridge.getResult().width,bridge.getResult().height):null));
@@ -2962,12 +3553,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const availableDialog=document.createElement("dialog");availableDialog.className="ws-available-dialog ws-help-dialog";
   availableDialog.innerHTML='<div class="ws-help-head"><strong>管理可用颜色</strong><button type="button" data-available-close aria-label="关闭">×</button></div><p class="ws-note">仅约束下一次图片生成。不会修改当前作品，也不会替换真实色卡。</p><input type="search" id="ws-available-search" placeholder="搜索色号" aria-label="搜索可用色号"><div class="ws-selection-actions"><button type="button" data-available-all>全部可用</button><button type="button" data-available-none>清空</button></div><p id="ws-available-summary" role="status"></p><div class="ws-available-grid"></div><div class="ws-selection-actions"><button type="button" data-available-close>取消</button><button type="button" id="ws-available-apply">保存可用颜色</button></div>';
   wrap.append(availableDialog);let availableDraft=new Set();
-  const updateAvailableCount=()=>{const all=paletteColors(),ids=bridge.getAvailablePaletteIds?.();$("#ws-available-count").textContent=`真实色卡 ${all.length} 色 · 可用 ${ids===null||ids===undefined?all.length:ids.length} 色`;};
-  function renderAvailable(){const all=paletteColors(),query=availableDialog.querySelector("input").value.trim().toLowerCase();availableDialog.querySelector(".ws-available-grid").innerHTML=all.filter(color=>!query||String(color.code).toLowerCase().includes(query)).map(color=>`<label><input type="checkbox" data-available-id="${esc(paletteIdOf(color))}"${availableDraft.has(paletteIdOf(color))?" checked":""}>${colorChip(color)}</label>`).join("");$("#ws-available-summary").textContent=`已选 ${availableDraft.size} / ${all.length} 色${availableDraft.size?"":" · 请至少选择一种颜色，空集合无法生成"}`;}
+  const updateAvailableCount=()=>{const all=paletteColors(),ids=bridge.getAvailablePaletteIds?.();$("#ws-available-count").textContent=`真实色卡 ${all.length} 色，可用 ${ids===null||ids===undefined?all.length:ids.length} 色`;};
+  function renderAvailable(){const all=paletteColors(),query=availableDialog.querySelector("input").value.trim().toLowerCase();availableDialog.querySelector(".ws-available-grid").innerHTML=all.filter(color=>!query||String(color.code).toLowerCase().includes(query)).map(color=>`<label><input type="checkbox" data-available-id="${esc(paletteIdOf(color))}"${availableDraft.has(paletteIdOf(color))?" checked":""}>${colorChip(color)}</label>`).join("");$("#ws-available-summary").textContent=`已选 ${availableDraft.size} / ${all.length} 色${availableDraft.size?"":"，请至少选择一种颜色，空集合无法生成"}`;}
   updateAvailableCount();
   $("#ws-available-open").addEventListener("click",()=>{availableDraft=new Set(bridge.getAvailablePaletteIds?.()??paletteColors().map(paletteIdOf));availableDialog.querySelector("input").value="";renderAvailable();availableDialog.showModal();});
   availableDialog.querySelector("input").addEventListener("input",renderAvailable);
-  availableDialog.addEventListener("change",event=>{const id=event.target.dataset.availableId;if(!id)return;event.target.checked?availableDraft.add(id):availableDraft.delete(id);$("#ws-available-summary").textContent=`已选 ${availableDraft.size} / ${paletteColors().length} 色${availableDraft.size?"":" · 请至少选择一种颜色"}`;});
+  availableDialog.addEventListener("change",event=>{const id=event.target.dataset.availableId;if(!id)return;event.target.checked?availableDraft.add(id):availableDraft.delete(id);$("#ws-available-summary").textContent=`已选 ${availableDraft.size} / ${paletteColors().length} 色${availableDraft.size?"":"，请至少选择一种颜色"}`;});
   availableDialog.addEventListener("click",event=>{if(event.target.closest("[data-available-close]"))availableDialog.close();if(event.target.closest("[data-available-all]")){availableDraft=new Set(paletteColors().map(paletteIdOf));renderAvailable();}if(event.target.closest("[data-available-none]")){availableDraft.clear();renderAvailable();}});
   $("#ws-available-apply").addEventListener("click",()=>{if(!availableDraft.size){$("#ws-available-summary").textContent="请至少选择一种真实颜色后再保存。";return;}bridge.setAvailablePaletteIds?.([...availableDraft]);updateAvailableCount();availableDialog.close();notify("已保存可用颜色，仅在下一次生成时生效。");});
   $("#ws-brand").addEventListener("change",updateAvailableCount);$("#ws-palette-size").addEventListener("change",updateAvailableCount);
@@ -2994,7 +3585,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const removeExteriorBackground = async () => {
     if (!get().status.hasPattern) { notify("请先创建或打开图纸。"); return; }
     endDrag(true);
-    const result = bridge.getResult(), background = findExteriorBackground(result.grid || []);
+    const result = bridge.getResult();if(result.width*result.height>1_000_000){notify("超大图请选取局部区域后擦除背景。");return;}const background = findExteriorBackground(result.grid || []);
     if (!background) { notify("外围已透明或没有明确的单一底色；未修改图纸。可使用选择工具手动清除。"); return; }
     const previousSelection = get().editor.selection;
     const previousView=structuredClone(get().view),previousDrawerState=get().ui.exportDrawerOpen,previousDrawerOpen=drawer.classList.contains('open');
@@ -3031,7 +3622,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-resize-anchor-wrap").hidden=mode!=="canvas";
     if(mode==="pattern"){ $("#ws-resize-summary").textContent="使用最近邻缩放图案；保留原 paletteId，不重新匹配颜色。";return; }
     const crop=resizeCropInsets(result.width||1,result.height||1,targetWidth,targetHeight,{anchor}),hasCrop=Object.values(crop).some(Boolean);
-    $("#ws-resize-summary").textContent=hasCrop?`将裁掉：上 ${crop.top} · 下 ${crop.bottom} · 左 ${crop.left} · 右 ${crop.right}`:"扩大区域将填充真正空豆（null），现有色号保持不变。";
+    $("#ws-resize-summary").textContent=hasCrop?`将裁掉：上 ${crop.top}，下 ${crop.bottom}，左 ${crop.left}，右 ${crop.right}`:"扩大区域将填充真正空豆（null），现有色号保持不变。";
   };
   const syncResizeInputs = () => { const result=bridge.getResult(),width=result.width||104,height=result.height||104,preset=width===height&&[52,78,104].includes(width); $("#ws-resize-width").value=String(width); $("#ws-resize-height").value=String(height); $("#ws-resize-current").textContent=`${width} × ${height}`; $("#ws-resize-kind").textContent=preset?`${width}×${height}`:"自定义"; $("#ws-resize-from").textContent=`当前：${width} × ${height}`; syncResizeSummary(); };
   syncResizeInputs();
@@ -3078,7 +3669,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       const uploadEntry=!hasReferenceImage(state);
       compareButton.textContent=uploadEntry?"上传参考图":"对照";
       compareButton.classList.toggle("is-upload-entry",uploadEntry);
-      const hint=uploadEntry?"选择照片作为参考图":(hasRef?"按住临时只看参考图":"按住临时看原图");
+      const pointerHint=uploadEntry?"选择照片作为参考图":(hasRef?"按住临时只看参考图":"按住临时看原图");
+      const hint = hasReferenceImage(state) ? pointerHint + `，按住空格查看${hasRef?"参考图":"原图"}，右键取色` : pointerHint;
       compareButton.title=hint;compareButton.setAttribute("aria-label",hint);
     }
     $("#ws-ref-visible").checked = state.reference.visible !== false;
@@ -3088,17 +3680,20 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     ["#ws-ref-clear", "#ws-ref-fit", "#ws-ref-opacity", "#ws-ref-visible","#ws-ref-display","#ws-ref-smoothing","#ws-ref-scale","#ws-ref-adjust","#ws-ref-reset"].forEach((selector) => { $(selector).disabled = !hasReferenceImage(state); });
   };
   $("#ws-ref-pick").addEventListener("click", () => referenceInput.click());
+  let referenceUploadRevision=0;
   referenceInput.addEventListener("change", () => {
     const file = referenceInput.files?.[0];
     referenceInput.value = "";
     if (!file) return;
+    const request=++referenceUploadRevision,documentKey=bridge.getWorkbenchDocumentKey?.();
     const reader = new FileReader();
-    reader.onload = () => store.setState({ reference: { url: String(reader.result || ""),useSource:false,visible:true,fit:"contain",offsetX:0,offsetY:0,scale:1 } });
+    reader.onload = () => {if(request!==referenceUploadRevision||documentKey!==bridge.getWorkbenchDocumentKey?.())return;store.setState({ reference: { url: String(reader.result || ""),useSource:false,visible:true,fit:"contain",offsetX:0,offsetY:0,scale:1 } });};
+    reader.onerror=()=>{if(request===referenceUploadRevision&&documentKey===bridge.getWorkbenchDocumentKey?.())notify("参考图读取失败，请重新选择图片");};
     reader.readAsDataURL(file);
   });
   // 参考图的两个出口都收敛到「对照」附近：底栏「对照」是唯一入口，右栏透明度条上的「×」是出口。
   // 顺手把 displayMode 复位成 normal —— 否则在「只看参考图」状态下删掉参考图会卡在空画布。
-  const clearReference = () => store.setState({ reference: { url:"",useSource:false,visible:false,adjusting:false,displayMode:"normal" } });
+  const clearReference = () => {referenceUploadRevision++;store.setState({ reference: { url:"",useSource:false,visible:false,adjusting:false,displayMode:"normal" } });};
   $("#ws-ref-clear").addEventListener("click", clearReference);
   $("#ws-ref-remove")?.addEventListener("click", clearReference);
   $("#ws-ref-fit").addEventListener("change", (event) => store.setState({ reference: { fit: event.target.value } }));
@@ -3138,24 +3733,23 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
 
   let pixlerNote = "";
   const loadPixlerProject = async (file) => {
-    const { importPixlerProject } = await import("../importers/pixler.mjs?v=20261008-qa-fixes-r25");
+    const { importPixlerProject } = await import("../importers/pixler.mjs?v=20261111-large-grid-1");
     const result = await importPixlerProject(file, { palette: editorService.getPaletteColors?.() || [] });
     const info = result.report;
     window.LibmsPixlerLastReport = info;
-    pixlerNote = `已载入 Pixler · ${info.columns}×${info.rows} · ${info.usedColors} 色 / ${info.totalBeads} 颗`;
-    if (!info.beadMatchSynced) pixlerNote += " · 文件内色号表与网格不同步，已按 CIEDE2000 重新匹配";
-    if (info.unresolvedCells) pixlerNote += ` · ${info.unresolvedCells} 格无匹配色号`;
+    pixlerNote = `已载入 Pixler，${info.columns}×${info.rows}，${info.usedColors} 色 / ${info.totalBeads} 颗`;
+    if (!info.beadMatchSynced) pixlerNote += "，文件内色号表与网格不同步，已按 CIEDE2000 重新匹配";
+    if (info.unresolvedCells) pixlerNote += `，${info.unresolvedCells} 格无匹配色号`;
     if (info.restoredSettings?.gridVisible) bridge.setEditorGridVisible?.(true);
-    return JSON.stringify(result.project);
+    return result.project;
   };
 
   const projectFileInput = $("#ws-project-file");
-  const applyLoadedProject = (payload) => {
-    bridge.loadProjectJson(payload);
+  const applyLoadedProject = (payload, filename = '') => {
+    const loaded = bridge.loadProjectJson(payload, filename);
     editorService.clearHistory();
     store.setState({
-      source: { image: "", width: 0, height: 0 },
-      status: { hasSource: false, hasPattern: true, dirty: true, generationError: null },
+      status: { hasSource: Boolean(loaded.sourceOriginalUrl || loaded.sourceUrl), hasPattern: true, dirty: true, generationError: null },
       // 导入 .pixler / JSON 工程后停在「施工图」(pattern)，不再是 blocks：
       // 底栏已无「成像」按钮，blocks 是回不去的死状态；而 blocks 分支在画参考图之前就 return，
       // 停在 blocks 会让「上传参考图 → 透明度条 → 按住对照」整条流程看不到任何参考图。
@@ -3169,20 +3763,29 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   };
   $("#ws-project-import").addEventListener("click", () => projectFileInput.click());
   projectFileInput.addEventListener("change", async () => {
-    const file = projectFileInput.files?.[0];
+    const documentKey=bridge.getWorkbenchDocumentKey?.();
+    const files = Array.from(projectFileInput.files || []);
     projectFileInput.value = "";
-    if (!file) return;
-    if (!await askConfirmation("载入工程存档会替换当前图纸，未保存的手动编辑将丢失。继续吗？")) return;
+    if (!files.length) return;
+    const failures=[];
+    let expectedKey=documentKey;
+    for(const file of files){
     try {
+      pixlerNote = '';
       // .pixler 是结构化项目文件：走原生解析，绝不转成图片再识别（避免二次损失）。
       const isPixler = await isPixlerFile(file);
       const payload = isPixler ? await loadPixlerProject(file) : await file.text();
-      applyLoadedProject(payload);
+      if(expectedKey!==bridge.getWorkbenchDocumentKey?.())return;
+      await documentWorkbench.openProject(()=>applyLoadedProject(payload,file.name));
+      expectedKey=bridge.getWorkbenchDocumentKey?.();
       await autoDraft?.discard?.();
       if (pixlerNote) $("#ws-export-message").textContent = pixlerNote;
     } catch (error) {
-      $("#ws-export-message").textContent = error.message;
+      failures.push(`${file.name}：${error.message}`);
+      expectedKey=bridge.getWorkbenchDocumentKey?.();
     }
+    }
+    if(failures.length){const message=failures.join('；');$("#ws-export-message").textContent=message;notify(`工程导入失败：${message}`);}
   });
   let autoDraft = null;
   try { autoDraft=createAutoDraftService(); } catch (error) { $("#ws-draft-status").textContent="当前浏览器不支持自动草稿"; }
@@ -3193,7 +3796,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   versionDialog.innerHTML='<div class="ws-help-head"><strong>手动版本记录</strong><button type="button" aria-label="关闭">×</button></div><p class="ws-note">预览不会修改作品。恢复可通过撤销返回。</p><div class="ws-version-list"></div><canvas class="ws-version-preview" hidden style="width:100%;max-height:300px;object-fit:contain;image-rendering:pixelated"></canvas>';
   wrap.append(versionDialog);versionDialog.querySelector("button").addEventListener("click",()=>versionDialog.close());
   const versionSnapshot=()=>({...draftSnapshot(),palette:paletteColors(),source:{name:bridge.getResult().sourceName||"",url:bridge.getResult().sourceUrl||""},reference:{...get().reference},textObjects:structuredClone(get().editor.textLayers||[]),qrObjects:structuredClone(get().editor.qrLayers||[])});
-  async function renderVersions(){const rows=await versions.list();versionDialog.querySelector(".ws-version-list").innerHTML=rows.map(row=>`<div class="ws-version-card"><strong>${esc(row.label||row.projectTitle)}</strong><small>${esc(new Date(row.savedAt).toLocaleString("zh-CN"))} · ${row.width}×${row.height} · 手动</small><div class="ws-selection-actions"><button type="button" data-version-preview="${esc(row.id)}">预览</button><button type="button" data-version-restore="${esc(row.id)}">恢复</button><button type="button" data-version-remove="${esc(row.id)}">删除</button></div></div>`).join("")||'<p class="ws-note">尚未保存手动版本。</p>';}
+  async function renderVersions(){const rows=await versions.list();versionDialog.querySelector(".ws-version-list").innerHTML=rows.map(row=>`<div class="ws-version-card"><strong>${esc(row.label||row.projectTitle)}</strong><small>${esc(new Date(row.savedAt).toLocaleString("zh-CN"))}，${row.width}×${row.height}，手动</small><div class="ws-selection-actions"><button type="button" data-version-preview="${esc(row.id)}">预览</button><button type="button" data-version-restore="${esc(row.id)}">恢复</button><button type="button" data-version-remove="${esc(row.id)}">删除</button></div></div>`).join("")||'<p class="ws-note">尚未保存手动版本。</p>';}
   $("#ws-version-save").addEventListener("click",async()=>{if(!get().status.hasPattern){notify("请先创建或打开图纸。");return;}try{await versions.save(versionSnapshot(),{label:get().project.name||"未命名作品"});notify("已保存当前手动版本。");}catch(error){notify(error.message);}});
   $("#ws-version-open").addEventListener("click",async()=>{versionDialog.showModal();try{await renderVersions();}catch(error){notify(error.message);}});
   versionDialog.addEventListener("click",async event=>{
@@ -3201,7 +3804,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     try{
       if(button.dataset.versionRemove){if(window.confirm("删除这个手动版本？删除后无法恢复。")){await versions.remove(button.dataset.versionRemove);await renderVersions();}return;}
       const snapshot=await versions.get(button.dataset.versionPreview||button.dataset.versionRestore);if(!snapshot){notify("该版本已不存在。");await renderVersions();return;}
-      if(button.dataset.versionPreview){const preview=versionDialog.querySelector("canvas");preview.width=snapshot.width;preview.height=snapshot.height;preview.hidden=false;const ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);snapshot.grid.forEach((row,y)=>row.forEach((cell,x)=>{if(cell){ctx.fillStyle=cell.hex||editorService.resolveColor(cell.paletteId)?.hex||"#ccc";ctx.fillRect(x,y,1,1);}}));return;}
+      if(button.dataset.versionPreview){const preview=versionDialog.querySelector("canvas"),pixels=compactGridPreviewPixels(snapshot.grid,{maxSide:1024});if(pixels){preview.width=pixels.width;preview.height=pixels.height;preview.hidden=false;const ctx=preview.getContext("2d"),image=ctx.createImageData(pixels.width,pixels.height);image.data.set(pixels.data);ctx.putImageData(image,0,0);return;}preview.width=snapshot.width;preview.height=snapshot.height;preview.hidden=false;const ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);snapshot.grid.forEach((row,y)=>row.forEach((cell,x)=>{if(cell){ctx.fillStyle=cell.hex||editorService.resolveColor(cell.paletteId)?.hex||"#ccc";ctx.fillRect(x,y,1,1);}}));return;}
       const currentResult=bridge.getResult();
       if(snapshot.paletteId!==currentResult.paletteKey||snapshot.source?.url!==(currentResult.sourceUrl||"")||snapshot.source?.name!==(currentResult.sourceName||"")){notify("该版本属于其他原图或色卡。请先打开对应作品与色卡，再恢复；可先预览。");return;}
       if(!window.confirm("恢复这个版本？当前作品可通过撤销返回。"))return;
@@ -3214,19 +3817,28 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const scheduleDraft = () => { if (autoDraft && bridge.getResult().grid?.length) autoDraft.scheduleSave(draftSnapshot()); };
   window.addEventListener("libms:grid-edited",scheduleDraft);
   $('#ws-project-name').addEventListener("change",scheduleDraft);
-  $("#ws-save-project").addEventListener("click",()=>{ void autoDraft?.discard?.(); });
-  autoDraft?.getRecoveryMetadata().then((metadata)=>{ if(!metadata)return;$("#ws-draft-status").textContent=`检测到未保存的作品：${metadata.projectTitle} · ${metadata.width}×${metadata.height} · ${new Date(metadata.savedAt).toLocaleString()}`;$("#ws-draft-actions").hidden=false; });
-  $("#ws-draft-restore").addEventListener("click",async()=>{try{const record=await autoDraft?.load();if(!record)return;const draft=record.project;const grid=draft.grid.map(row=>row.map(cell=>cell?editorService.resolveColor(cell.paletteId):null));bridge.applyTemplateSnapshot({grid,width:draft.width,height:draft.height,templateLockedMask:draft.templateLockedMask??null});store.setState({project:{name:draft.projectTitle},canvas:{width:draft.width,height:draft.height},status:{hasPattern:true,dirty:true},ui:{activePanel:"project"}});editorService.clearHistory();viewport.fitToViewport();$("#ws-draft-actions").hidden=true;$("#ws-draft-status").textContent="已恢复本地草稿";}catch(error){notify(error.message);}});
+  autoDraft?.getRecoveryMetadata().then((metadata)=>{ if(!metadata)return;$("#ws-draft-status").textContent=`检测到未保存的作品：${metadata.projectTitle}，${metadata.width}×${metadata.height}，${new Date(metadata.savedAt).toLocaleString()}`;$("#ws-draft-actions").hidden=false; });
+  $("#ws-draft-restore").addEventListener("click",async()=>{try{const record=await autoDraft?.load();if(!record)return;const draft=record.project;const grid=globalThis.window?.LibmsCompactGrid?.isCompactGrid(draft.grid)?window.LibmsCompactGrid.cloneCompactGrid(draft.grid):draft.grid.map(row=>row.map(cell=>cell?editorService.resolveColor(cell.paletteId):null));bridge.applyTemplateSnapshot({grid,width:draft.width,height:draft.height,templateLockedMask:draft.templateLockedMask??null});store.setState({project:{name:draft.projectTitle},canvas:{width:draft.width,height:draft.height},status:{hasPattern:true,dirty:true},ui:{activePanel:"project"}});editorService.clearHistory();viewport.fitToViewport();$("#ws-draft-actions").hidden=true;$("#ws-draft-status").textContent="已恢复本地草稿";}catch(error){notify(error.message);}});
   $("#ws-draft-discard").addEventListener("click",async()=>{await autoDraft?.discard();$("#ws-draft-actions").hidden=true;$("#ws-draft-status").textContent="已放弃本地草稿";});
   // 「对照」按住时看什么：优先看参考图（挂参考图就是为了比着改），没有参考图才看原图。
   // 走 displayMode:"reference-only" 而不是把透明度拉满 —— 前者是「只看参考图」，与滑杆无关，
   // 松手后透明度回到用户自己调好的值，不会被一次对照动作改坏。
   // 判定与 syncReferenceUi 同源，共用 hasReference() / hasSourceImage() / hasReferenceImage()。
   let compareRestore = null;
-  const endCompare = () => { if (!compareRestore) return; store.setState(compareRestore); compareRestore = null; };
-  const beginCompare = () => {
+  const endCompare = () => {
+    if (keyboardCompare) {
+      keyboardCompare = false;
+      renderer.requestDraw();
+    }
+    if (compareRestore) {
+      const restore = compareRestore;
+      compareRestore = null;
+      store.setState(restore);
+    }
+  };
+  const beginCompare = (originalOnly = false) => {
     if (compareRestore) return;
-    if (hasReference()) {
+    if (!originalOnly && hasReference()) {
       compareRestore = { view: { mode: get().view.mode }, reference: { displayMode: get().reference.displayMode || "normal", visible: get().reference.visible, adjusting: get().reference.adjusting } };
       store.setState({ view: { mode: 'pattern' }, reference: { displayMode: "reference-only", visible: true, adjusting: false } });
     } else if (hasSourceImage()) {
@@ -3236,11 +3848,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   };
   const hasCompareArtwork = () => hasReferenceImage();
   $("#ws-compare").addEventListener("pointerdown", (event) => {
-    if (!hasCompareArtwork()) return;
+    if (!hasCompareArtwork() || keyboardCompare) return;
     event.currentTarget.setPointerCapture(event.pointerId); beginCompare();
   });
-  $("#ws-compare").addEventListener("pointerup", endCompare); $("#ws-compare").addEventListener("pointercancel", endCompare);
-  $("#ws-compare").addEventListener("lostpointercapture", endCompare);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    $("#ws-compare").addEventListener(type, () => { if (compareRestore) endCompare(); });
+  }
   window.addEventListener("blur", endCompare);
   // 原图取色是独立入口：不改变「对照」按住查看、松开还原的行为。
   const originalPickButton = document.createElement('button');
@@ -3272,13 +3885,41 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // 工具切换的唯一处理器（阶段 1）：顶栏主工具条与「更多工具」里的扩展工具条
   // 共用同一个函数引用。extended variant 本来就是为「第二个入口」设计的 ——
   // 它不绑快捷键、不建帮助节点，全部委托到这里；高亮同步走 store → paint。
+  const isCompareSpace = (event) => event.code === "Space" || event.key === " ";
+  window.addEventListener("keydown", (event) => {
+    if (!isCompareSpace(event) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing) return;
+    const target = event.target;
+    if (target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest('textarea, select, input:not([type="range"]):not([type="number"])'))) return;
+    if (document.querySelector("dialog[open]")) return;
+    // A focused button can synthesize a click when Space is released.
+    if (target instanceof HTMLElement && target.closest("#ws-focus-toggle")) event.preventDefault();
+    if (!hasReferenceImage() || get().ui.activePanel === "source" || drag) return;
+    event.preventDefault();
+    if (event.repeat || keyboardCompare || compareRestore) return;
+    keyboardCompare = true;
+    renderer.requestDraw();
+  }, true);
+  window.addEventListener("keyup", (event) => {
+    if (!isCompareSpace(event)) return;
+    const target = event.target;
+    if (keyboardCompare || (target instanceof HTMLElement && target.closest("#ws-focus-toggle"))) {
+      event.preventDefault();
+    }
+    if (keyboardCompare) endCompare();
+  }, true);
   const handleToolChange = (tool) => {
       hideInlineSizeSettings();
       hideInlineOutlineSettings();
       endDrag(true);
+      if (tool !== "path") clearPath();
+      else if (get().editor.tool !== "path") {
+        openToolMenu = "shape";
+        toolParametersOpen = true;
+      }
       cellColorPopover.close();
       if(buildActive())setWorkspaceMode("edit");
-      if (["bead", "brush", "fill", "line", "rect", "ellipse", "heart", "diamond", "star", "text"].includes(tool) && !currentPaletteId()) {
+      if (["bead", "brush", "fill", "line", "rect", "ellipse", "heart", "diamond", "star", "path", "text"].includes(tool) && !currentPaletteId()) {
         const fallback = bridge.getResult().colors?.[0]?.code || editorService.getPaletteColors()[0]?.code || null;
         // resolveColor 返回 null 说明 fallback 不是当前色板里的真色号。
         // 旧代码此时会把「当前色」写成那个假色号、却把 paletteId 写成 null ——
@@ -3287,8 +3928,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       }
       // Leaving selection for a drawing tool explicitly releases its old mask.
       // Eyedropper keeps an intentional selection so it can supply a replacement target.
-      const releaseSelection = ["bead", "brush", "eraser", "fill", "line", "rect", "ellipse", "heart", "diamond", "star", "text"].includes(tool);
-      store.setState({ editor: { tool, ...(releaseSelection ? { selection: null, selectedCell: null, shapePreview: null, ...buildHighlightOnlyPatch(null, { enabled: false }) } : {}) }, ui: { activePanel: tool === "source-eyedropper" ? "source" : tool === "replace" ? "color" : inspectionState.active ? get().ui.activePanel : "edit" },...(get().view.mode==='blocks'&&EDIT_OVERLAY_TOOLS.includes(tool)?{view:{mode:'pattern'}}:{}) });
+      const releaseSelection = ["bead", "brush", "eraser", "fill", "line", "rect", "ellipse", "heart", "diamond", "star", "path", "text"].includes(tool);
+      store.setState({ editor: { tool, ...(releaseSelection ? { selection: null, selectedCell: null, shapePreview: tool === "path" && pathDraft ? get().editor.shapePreview : null, ...buildHighlightOnlyPatch(null, { enabled: false }) } : {}) }, ui: { activePanel: tool === "source-eyedropper" ? "source" : tool === "replace" ? "color" : inspectionState.active ? get().ui.activePanel : "edit" },...(get().view.mode==='blocks'&&EDIT_OVERLAY_TOOLS.includes(tool)?{view:{mode:'pattern'}}:{}) });
       if (tool === "text") requestAnimationFrame(() => {
         openCreativeText();
       });
@@ -3315,6 +3956,9 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // 撤销 / 重做搬进工具条内、紧挨「功能说明与快捷键」右侧（用户 2026-10-16 决策）：
   // 三者都是高频操作，原先撤销/重做被钉在顶栏最右端，与帮助按钮隔了整条工具条。
   // 必须在 gridToolbar 构造之后搬 —— renderRail() 重建 innerHTML，之前搬进去会被抹掉。
+  wrap.querySelectorAll('[data-tool="eyedropper"]').forEach(button => {
+    button.title = button.dataset.tip = '取色（I）：右键取作品色，Shift + 右键取原图色';
+  });
   const historyActions = top.querySelector(".ws-history-actions");
   if (historyActions) toolRail.querySelector('.sl-rail-help')?.after(historyActions);
   // ── 生成尺寸（Generation Size）─────────────────────────────────────────
@@ -3332,7 +3976,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const api = sizeApi();
     if (api) return api.clampLongEdge(value);
     const number = Math.round(Number(value));
-    return Number.isFinite(number) ? Math.min(500, Math.max(10, number)) : null;
+    return Number.isFinite(number) ? Math.min(5000, Math.max(10, number)) : null;
   };
 
   /** 有效裁剪比例（height / width）。**未知时返回 null** —— 不返回 1，那会预览/生成一张方图。 */
@@ -3392,25 +4036,26 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
    * 识别原图的像素倍数：像素画里 1 个逻辑像素由 k×k 个真实像素组成。
    *
    * 稳定像素倍数保留实际逻辑尺寸；无法识别时按可见细节推荐长边，
-   * 不再把普通图片统一压到 200 格。识别失败同样能给出保守推荐。
+   * 不再把普通图片统一压到 200 格。识别失败时按比例采用较小的默认格数。
    *
    * 识别结果只写草稿，不触发生成。
    */
+  let contourRecommendation = null;
+  let multipleDetectionController = null;
   function ensureMultipleDetection(url) {
     if (!url) return Promise.resolve(null);
     if (multipleDetectionUrl === url && multipleDetection) return multipleDetection;
+    multipleDetectionController?.abort();
+    multipleDetectionController = new AbortController();
     multipleDetectionUrl = url;
     const revision = sizeSourceRevision;
     const currentSource = () => isCurrentSizeSource(revision, sizeSourceRevision, url, get().source.image);
-    multipleDetection = loadImageData(url)
-      .then(({ imageData, naturalWidth, naturalHeight }) => {
+    multipleDetection = analyzePixelGrid(url, { signal: multipleDetectionController.signal }).then((result) => { const {grid,width,height} = result || {}; if(currentSource())contourRecommendation=result?.recommendation || null; return grid && !grid.partialCells && grid.offsetX === 0 && grid.offsetY === 0 && width % grid.stepX === 0 && height % grid.stepY === 0 ? grid.stepX : 1; })
+      .then((multiple) => {
         if (!currentSource()) return;
-        detectedImageData = imageData;
-        // Downsampled detection cannot establish an original pixel period safely.
-        detectedMultiple = naturalWidth === imageData.width && naturalHeight === imageData.height
-          ? detectPixelMultiple(imageData) : 1;
+        detectedMultiple = multiple;
       })
-      .catch(() => { if (currentSource()) { detectedMultiple = 1; detectedImageData = null; } })
+      .catch(() => { if (currentSource()) { detectedMultiple = 1; } })
       // 成功与失败都要走一次 applyLogicalSize()：识别挂了也得把尺寸定下来，
       // 否则首帧生成会一直等下去（B0 §2）。
       .then(() => { if (currentSource()) applyLogicalSize(); return detectedMultiple; });
@@ -3444,11 +4089,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const result = bridge.getResult();
     if (!result.sourceWidth || !result.sourceHeight) return null;
     const geometry = sourceOutputGeometry(result.sourceWidth, result.sourceHeight, bridge.getSourceTransform());
-    const recommendation = recommendAutomaticSize({
+    const recommendation = contourRecommendation && !geometry.crop.x && !geometry.crop.y && geometry.width === result.sourceWidth && geometry.height === result.sourceHeight
+      ? { ...contourRecommendation, authority: "logical-heuristic", source: "contour-detail" }
+      : recommendAutomaticSize({
       width: geometry.width, height: geometry.height,
       // A crop not aligned with the detected lattice is not exact grid evidence.
       multiple: geometry.crop.x % detectedMultiple === 0 && geometry.crop.y % detectedMultiple === 0 ? detectedMultiple || 1 : 1,
-      imageData: detectedImageData,
       ratio: bridge.getGenerationSize()?.ratio,
     });
     if (!recommendation) return null;
@@ -3464,6 +4110,10 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       // 被更强的证据否决：只刷 UI（让它显示那个更强的尺寸），不动草稿、不提交。
       syncSizeUi();
       return outcome?.dimensions || null;
+    }
+    if (recommendation.source === 'contour-detail' && get().generation.engine === 'v2.5') {
+      store.setState({ generation: { localFusionSampler: 'fusion-contour-lines' } });
+      contourLineToggle.checked = true;
     }
     sizeOrigin = "auto";
     longEdgeDraft = clampLongEdge(Math.max(width, height));
@@ -3500,6 +4150,13 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   function scheduleInitialGeneration() {
     const url = get().source.image;
     const revision = sizeSourceRevision;
+    // Show a bounded visual preview while logical grid analysis is pending.
+    const source = bridge.getResult();
+    if (url && source.sourceWidth && source.sourceHeight && !source.manualEdited) {
+      const geometry = sourceOutputGeometry(source.sourceWidth, source.sourceHeight, bridge.getSourceTransform());
+      importPreview.show({ url, width: geometry.width, height: geometry.height, crop: geometry.crop,
+        palette: paletteColors(), maxColors: Number(get().palette.maxColors) || 0 }).catch(() => {});
+    }
     const settled = url ? ensureMultipleDetection(url) : Promise.resolve(null);
     settled.catch(() => {}).then(() => {
       if (!isCurrentSizeSource(revision, sizeSourceRevision, url, get().source.image)) return;
@@ -3529,7 +4186,42 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     commitSize();
   }));
   let liveGenerationSizeTimer = null;
-  const requestLiveGenerationSize = () => { if(lockedAuthority())return; setLongEdgeAuthority(LONG_EDGE_EVENT.USER_APPLIED); pushDraftToBridge(); clearTimeout(liveGenerationSizeTimer); const revision=sizeSourceRevision; liveGenerationSizeTimer=setTimeout(()=>{if(revision===sizeSourceRevision&&longEdgeAuthority===LONG_EDGE_AUTHORITY.USER_EXPLICIT)commitSize();},120); };
+  let sizePointerDragging = false, pendingGenerationSize = null, sizeDragStart = null;
+  const beginSizeDrag = event => {
+    sizeDragStart={revision:sizeSourceRevision,edge:longEdgeDraft,authority:longEdgeAuthority,origin:sizeOrigin,generating:Boolean(bridge.isGenerating?.()),changed:false};
+    sizePointerDragging=true;event.target.setPointerCapture?.(event.pointerId);
+    clearTimeout(liveGenerationSizeTimer);
+  };
+  const flushGenerationSize = () => {
+    clearTimeout(liveGenerationSizeTimer);
+    const pending = pendingGenerationSize; pendingGenerationSize = null;
+    sizeDragPreview.hide();
+    if(pending && !lockedAuthority() && pending.revision===sizeSourceRevision && pending.grid===bridge.getResult().grid && longEdgeAuthority===LONG_EDGE_AUTHORITY.USER_EXPLICIT)commitSize();
+    sizeDragStart=null;
+  };
+  const cancelSizeDrag = () => {
+    sizePointerDragging=false;pendingGenerationSize=null;clearTimeout(liveGenerationSizeTimer);sizeDragPreview.hide();
+    const before=sizeDragStart;sizeDragStart=null;
+    if(before&&before.revision===sizeSourceRevision){
+      longEdgeAuthority=before.authority;sizeOrigin=before.origin;setLongEdgeDraft(before.edge);pushDraftToBridge();
+      if(before.changed&&before.generating&&get().status.hasSource&&!bridge.getResult().manualEdited&&!lockedAuthority())scheduleAutoGenerate(0);
+    }
+  };
+  const requestLiveGenerationSize = () => {
+    if(lockedAuthority())return;
+    if(sizeDragStart)sizeDragStart.changed=true;
+    clearTimeout(autoGenTimer);autoGenQueued=false;
+    if(bridge.isGenerating?.())bridge.cancelGeneration?.();
+    setLongEdgeAuthority(LONG_EDGE_EVENT.USER_APPLIED); pushDraftToBridge(); clearTimeout(liveGenerationSizeTimer);
+    pendingGenerationSize={revision:sizeSourceRevision,grid:bridge.getResult().grid};
+    if(splitComparison.getState().enabled)splitComparison.reset();
+    sizeDragPreview.show(longEdgeDraft,null,draftSize());
+    if(!sizePointerDragging)liveGenerationSizeTimer=setTimeout(flushGenerationSize,120);
+  };
+  const generationRange = $('#ws-size-range');
+  generationRange?.addEventListener('pointerdown',beginSizeDrag);
+  for(const eventName of ['change','blur','pointerup'])generationRange?.addEventListener(eventName,()=>{sizePointerDragging=false;flushGenerationSize();});
+  generationRange?.addEventListener('pointercancel',cancelSizeDrag);
   $("#ws-size-range")?.addEventListener("input", (event) => { sizeOrigin = "manual"; setLongEdgeDraft(event.target.value); requestLiveGenerationSize(); });
   $("#ws-size-number")?.addEventListener("input", (event) => { sizeOrigin = "manual"; setLongEdgeDraft(event.target.value); requestLiveGenerationSize(); });
   // 滚轮：±1；Shift+滚轮：±10。只改草稿。
@@ -3604,11 +4296,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (number && document.activeElement !== number) number.value = String(derived?.longEdge ?? longEdgeDraft);
     const sizeValue = $("#ws-size-value");
     if (sizeValue) {
-      sizeValue.innerHTML = derived
+      const markup = derived
         ? `<strong>${derived.width}</strong><span>×</span><strong>${derived.height}</strong>`
         : `<strong>—</strong><span>×</span><strong>—</strong>`;
+      if(sizeValue.innerHTML!==markup)sizeValue.innerHTML=markup;
       sizeValue.title = derived
-        ? `长边 ${derived.longEdge} 格 · ${derived.width} × ${derived.height}`
+        ? `长边 ${derived.longEdge} 格，${derived.width} × ${derived.height}`
         : "等待源图比例，暂不能定尺寸";
     }
     // 控件可用性**只在这里**决定。
@@ -3631,8 +4324,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       authorityNode.hidden = !derived;
       authorityNode.dataset.authority = locked ? locked.authority : "";
       authorityNode.textContent = locked && api
-        ? `${api.describeSourceDimensions(locked)} · 已锁定`
-        : derived ? `${sizeOrigin === "auto" ? "自动推荐" : "手动尺寸"} ${derived.width} × ${derived.height} · 可调整${Math.min(derived.width, derived.height) === 10 && effectiveSourceRatio() && (Math.min(effectiveSourceRatio(), 1 / effectiveSourceRatio()) * derived.longEdge < 9.5) ? " · 短边受最少 10 格限制，比例有调整" : ""}` : "";
+        ? `${api.describeSourceDimensions(locked)}，已锁定`
+        : derived ? `${sizeOrigin === "auto" ? "自动推荐" : "手动尺寸"} ${derived.width} × ${derived.height}，可调整${Math.min(derived.width, derived.height) === 10 && effectiveSourceRatio() && (Math.min(effectiveSourceRatio(), 1 / effectiveSourceRatio()) * derived.longEdge < 9.5) ? "，短边受最少 10 格限制，比例有调整" : ""}` : "";
     }
     // 分档提示（B0 §8）：301–400 提示大尺寸，>400 提示超大尺寸，都必须显式点「应用尺寸」。
     const tierNode = $("#ws-size-tier");
@@ -3655,6 +4348,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // 读数只数**外圈**连续全空行/列（内部空白洞是设计的一部分，绝不碰）；
   // 四边全 0 或没有图纸时整行隐藏。按钮的 margin 语义见 trimBlankBorders：
   // 某侧没有空白时该侧收到贴边为止，不会扩容。
+  let trimUiCache={grid:null,revision:-1,insets:null};
   function syncTrimUi() {
     const row = $("#ws-trim-row"), readout = $("#ws-trim-readout");
     if (!row || !readout) return;
@@ -3664,11 +4358,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       row.hidden = true;
       return;
     }
-    const insets = blankBorderInsets(grid);
+    if(trimUiCache.grid!==grid||trimUiCache.revision!==gridRevision)trimUiCache={grid,revision:gridRevision,insets:blankBorderInsets(grid)};
+    const insets = trimUiCache.insets;
     const total = insets.top + insets.right + insets.bottom + insets.left;
     row.hidden = total === 0;
     if (total > 0) {
-      readout.textContent = `四周空白：上 ${insets.top} · 右 ${insets.right} · 下 ${insets.bottom} · 左 ${insets.left} 格`;
+      readout.textContent = `四周空白：上 ${insets.top}，右 ${insets.right}，下 ${insets.bottom}，左 ${insets.left} 格`;
     }
     row.querySelectorAll("[data-trim-margin]").forEach((button) => { button.disabled = total === 0; });
   }
@@ -3722,15 +4417,23 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     });
     $("#ws-pixel-perfect").addEventListener("change", (event) => store.setState({editor:{pixelPerfect:event.target.checked}}));
     const cancelOutlinePreview=()=>store.setState({editor:{outlinePreview:null}});
-    for(const id of ["#ws-outline-source","#ws-outline-thickness","#ws-outline-connectivity","#ws-outline-holes","#ws-outline-overwrite"]) $(id).addEventListener("change",cancelOutlinePreview);
+    for(const id of ["#ws-outline-position","#ws-outline-source","#ws-outline-thickness","#ws-outline-connectivity","#ws-outline-holes","#ws-outline-overwrite"]) $(id).addEventListener("change",cancelOutlinePreview);
+    const syncOutlinePosition=()=>{
+      const inner=$("#ws-outline-position").value==="inner";
+      $("#ws-outline-overwrite").disabled=inner;
+      $("#ws-outline-overwrite").closest('label').hidden=inner;
+    };
+    $("#ws-outline-position").addEventListener("change",syncOutlinePosition);
+    syncOutlinePosition();
     $("#ws-outline-target").addEventListener("change",event=>store.setState({editor:{outlineTargetPaletteId:event.target.value,outlinePreview:null}}));
     $("#ws-outline-preview").addEventListener("click",()=>{
       const target=$("#ws-outline-target").value;if(!target){notify("请先选择描边颜色。");return;}
       // 覆盖周边颜色：默认开启 —— 在作品内部框选一块要描边时，选区四周必然是别的颜色，
       // 不覆盖就等于「什么都不描」（用户 2026-10-16 报的问题）。
-      const overwrite=$("#ws-outline-overwrite").checked;
-      const state=get(),plan=editorService.planOutline({sourceMode:$("#ws-outline-source").value,selectedCell:state.editor.selectedCell,selectedPaletteId:state.editor.selectedPaletteId,selection:state.editor.selection,thickness:Number($("#ws-outline-thickness").value),connectivity:Number($("#ws-outline-connectivity").value),includeHoles:$("#ws-outline-holes").checked,overwrite});
-      store.setState({editor:{outlinePreview:{...plan,cells:plan.outlineCells,overwrite,targetPaletteId:target,candidateCount:plan.candidateCells.length,blockedCount:plan.blockedCells.length}}});renderer.requestDraw();
+      const position=$("#ws-outline-position")?.value||"outer";
+      const overwrite=position==="inner"||$("#ws-outline-overwrite").checked;
+      const state=get(),plan=editorService.planOutline({position,sourceMode:$("#ws-outline-source").value,selectedCell:state.editor.selectedCell,selectedPaletteId:state.editor.selectedPaletteId,selection:state.editor.selection,thickness:Number($("#ws-outline-thickness").value),connectivity:Number($("#ws-outline-connectivity").value),includeHoles:$("#ws-outline-holes").checked,overwrite});
+      store.setState({editor:{outlinePreview:{...plan,cells:plan.outlineCells,position,overwrite,targetPaletteId:target,candidateCount:plan.candidateCells.length,blockedCount:plan.blockedCells.length}}});renderer.requestDraw();
     });
     $("#ws-outline-cancel").addEventListener("click",cancelOutlinePreview);
     $("#ws-outline-apply").addEventListener("click",()=>{const preview=get().editor.outlinePreview;if(!preview)return;editorService.applyOutlinePlan(preview,preview.targetPaletteId);store.setState({editor:{outlinePreview:null}});renderer.requestDraw();});
@@ -3748,12 +4451,21 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   };
   attachSelectionActions();
   window.addEventListener("keydown", (event) => {
+    if (event.key === 'Shift') { clearDwell(); renderer.requestDraw(); }
     if(buildActive()){if(event.key==="Escape"){event.preventDefault();setWorkspaceMode("edit");}return;}
     if (confirmDialog.open || gridToolbar?.helpDialog?.open || document.querySelector("#editor-modal")?.open || document.querySelector("#assembly-modal")?.open) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.matches("input,textarea,select") || target.isContentEditable)) return;
     const key = event.key.toLowerCase();
     const withModifier = event.metaKey || event.ctrlKey;
+    if (pathDraft && get().editor.tool === "path" && !withModifier && !event.altKey) {
+      if (event.key === "Escape") { event.preventDefault(); clearPath(); return; }
+      const focusedButton = target instanceof HTMLElement ? target.closest("button") : null;
+      if (event.key === "Enter" && (!focusedButton || focusedButton.dataset.tool === "path")) {
+        event.preventDefault(); applyPath(); return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); deletePathPoint(); return; }
+    }
     if (withModifier && key === "z") { event.preventDefault(); event.shiftKey ? redoEditor() : undoEditor(); return; }
     if (withModifier && key === "y") { event.preventDefault(); redoEditor(); return; }
     if (withModifier && ["a", "i", "c", "x", "d"].includes(key)) {
@@ -3764,8 +4476,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       ({ a: selectionActions.selectAll, i: selectionActions.invert, c: selectionActions.copy, x: selectionActions.cut })[key]();
       return;
     }
-    if (event.key === " " && !event.repeat) { event.preventDefault(); spaceDown = true; return; }
     if (event.key === "Escape") {
+      lassoTaskVersion += 1;
       // 专注模式下 Esc = 退出专注（最高优先级）：用户此时的心理预期是
       // 「离开这个全屏状态」，不是「清掉高亮」。
       if (document.body.classList.contains("ws-focus-mode")) { setFocusMode(false); return; }
@@ -3803,7 +4515,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (key === "f" && !withModifier && !event.altKey) { setFocusMode(!document.body.classList.contains("ws-focus-mode")); return; }
     if (key === "0") fitWithNotice(); if (key === "1") viewport.resetZoom();
   });
-  window.addEventListener("keyup", (event) => { if (event.key === " ") spaceDown = false; });
+
   // Image paste is claimed by app.js at document level. Only unhandled plain
   // paste falls through to the existing grid selection clipboard.
   window.addEventListener('paste',event=>{const target=event.target;if(event.defaultPrevented||!get().status.hasPattern||target instanceof HTMLElement&&(target.matches('input,textarea,select')||target.isContentEditable))return;event.preventDefault();selectionActions.paste();});
@@ -3833,23 +4545,34 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   };
 
   /* ======================== 文字素材（独立图层） ======================== */
-  // 文字对象始终独立保存在 editor.textLayers；编辑和锁定都不改底版 grid。
-  // 画布预览与导出都复用同一栅格化结果，锁定对象只合成到导出副本，便于继续编辑系列作品。
+  // 浮动文字独立编辑；“锁定并落格”用同一合成结果写入底图并移除对象，可撤销。
+  // 旧工程locked对象仍保留原导出叠加兼容行为，不在打开时自动改图。
   // 新图层落在当前视口正中 —— 点了「添加文字」立刻就能看到，不用满画布去找。
   function renderTextPanel(state = get()) {
     if (!textPanel) return;
     const layers = state.editor.textLayers || [];
     const active = layers.find((layer) => layer.id === state.editor.activeTextLayerId) || null;
     const { w, h } = gridSize();
+    const palette = bridge.getGenerationPaletteColors();
+    const textCells = active ? rasterizeTextCached(active, w, h).cells : [];
     textPanel.render({
       layers,
       activeId: active?.id || null,
-      palette: bridge.getGenerationPaletteColors(),
+      palette,
+      // 渐变预设按「当前文字色 × 当前色卡」派生（不能写死 hex，否则换品牌就选不到色）。
+      presets: active?.colorMode === 'gradient' ? buildTextGradientPresets({ layer: active, palette }) : [],
       recent: state.editor.textRecentColors || [],
       // 落豆数与画布预览、与合并写进去的格子来自同一次栅格化（带缓存），三处必然一致。
-      cells: active ? rasterizeTextCached(active, w, h).cells.length : 0,
+      cells: textCells.length, bounds: cellsBox(textCells),
     });
   }
+  const commitTextGrid = createTextGridCommit({ bridge, editor: editorService,
+    getIdentity: () => JSON.stringify([bridge.getWorkbenchDocumentKey(), gridRevision, gridSize(),
+      creativePaletteFingerprint(bridge.getGenerationPaletteColors()), bridge.getTemplateLockMask?.()]),
+    getLayers: currentTextLayers, getActiveId: () => get().editor.activeTextLayerId,
+    getPalette: () => bridge.getGenerationPaletteColors(), ensureFont: ensureTextFontReady, compose: composeLockedTextGrid,
+    setLayers: (layers, active) => { setTextLayers(layers, active); store.setState({ status: { dirty: true } }); renderer.requestDraw(); },
+  });
   textPanel = new TextPanel({
     root: "#textPanel",
     onAdd: () => addTextLayer(),
@@ -3867,17 +4590,22 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
         if (patch.text !== undefined && $('#ws-text-content')) $('#ws-text-content').value=target.text;
         notify(validation);return;
       }
-      if (patch.colorMode === 'gradient' && !(target?.gradientStops?.length >= 2)) {
+      if (patch.colorMode === 'gradient' && !(patch.gradientStops?.length >= 2) && !(target?.gradientStops?.length >= 2)) {
         const colors=bridge.getGenerationPaletteColors();
         if (colors.length < 2) { notify('渐变至少需要两种可用色卡颜色');return; }
-        patch={...patch,gradientStops:colors.slice(0,2).map(color=>({paletteId:paletteIdOf(color),code:color.code,
-          hex:'#'+color.rgb.map(v=>v.toString(16).padStart(2,'0')).join('')}))};
+        // 默认渐变 = 第一套预设（本色 → 暗一级），不再是无意义的前两色。
+        const fallback=defaultTextGradient({ layer: target, palette: colors });
+        patch={...patch,gradientStops:fallback.stops,gradientDirection:fallback.direction};
       }
       patchTextObject(id,patch);
+      if (['font', 'fontFamily', 'fontData', 'text', 'bold', 'italic'].some(key => Object.hasOwn(patch, key)))
+        prepareTextFont({ ...target, ...patch });
       renderer.requestDraw();
     },
     onLoadLocalFont: async (id, file) => {
       if (!id || !file) return;
+      const documentId=window.libmsStore.get('documentState','id');
+      const documentKey=bridge.getWorkbenchDocumentKey?.();
       if (file.size > 12 * 1024 * 1024) { notify("字体文件需小于 12 MB。"); return; }
       const family = file.name.replace(/\.(ttf|otf|woff2?)$/i, "").trim() || "自定义字体";
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -3888,6 +4616,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       try {
         const face = new FontFace(family, `url(${JSON.stringify(fontData)})`);
         await face.load(); document.fonts.add(face);
+      if(documentId!==window.libmsStore.get('documentState','id'))return;
+      if(documentKey!==bridge.getWorkbenchDocumentKey?.())return;
         const current = currentTextLayers().find(layer=>layer.id===id);
         if (!current || current.locked) { notify('图层已删除或锁定，未更改字体');return; }
         patchTextObject(id, { font:'system',fontFamily: family, fontData });
@@ -3900,27 +4630,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       const before=currentTextLayers().map(layer=>({...layer})),rest=before.filter((layer)=>layer.id!==id),beforeActive=get().editor.activeTextLayerId,afterActive=rest.at(-1)?.id||null;
       commitTextObjects("TEXT_DELETE",`删除文字：${before.find(layer=>layer.id===id)?.text||"文字"}`,before,rest,beforeActive,afterActive);
     },
-    onMerge: (id) => {
-      const layer = currentTextLayers().find((item) => item.id === id);
-      if (!layer) return;
-      const { w, h } = gridSize();
-      const { cells } = rasterizeTextCached(layer, w, h);
-      if (!cells.length) { notify("这段文字落在图纸范围内没有豆格：先调小字号，或把它拖回画布内。"); return; }
-      const identity = layer.paletteId || layer.color || currentPaletteId();
-      const color = identity ? editorService.resolveColor(identity) : null;
-      if (!color) { notify("先给文字选一个色号，再向下合并。"); return; }
-      // 合并 = 把整块文字一次性写成豆格。走 applyCells → commit，所以是一步可撤销的历史。
-      const before=structuredClone(currentTextLayers()),beforeActive=get().editor.activeTextLayerId,rest=before.filter(item=>item.id!==id),afterActive=rest.at(-1)?.id||null;
-      const changes=cells.map(({x,y})=>({x,y,before:bridge.getCell(x,y),after:color})).filter(change=>paletteIdOf(change.before)!==paletteIdOf(change.after));
-      const gridCommand=createCellCommand(bridge,{type:"TEXT_MERGE",label:"文字合并",changes,width:w,height:h});
-      const applyObjects=(layers,active)=>{setTextLayers(structuredClone(layers),active);store.setState({status:{dirty:true}});renderer.requestDraw();return true;};
-      const applied=editorService.executeCommand(createEditorCommand({kind:"cells",type:"TEXT_MERGE",label:`文字合并：${layer.text||"文字"}`,affectedCells:changes.length,width:w,height:h,
-        execute:()=>{if(changes.length&&!gridCommand.execute())return false;return applyObjects(rest,afterActive);},
-        undo:()=>{if(changes.length&&!gridCommand.undo())return false;return applyObjects(before,beforeActive);},
-        redo:()=>{if(changes.length&&!gridCommand.redo())return false;return applyObjects(rest,afterActive);}}));
-      store.setState({ editor: buildCurrentPalettePatch(paletteIdOf(color), paletteColors()) });
-      renderer.requestDraw();
-      notify(applied ? `已合并 ${cells.length} 颗豆，可撤销` : "文字与图纸现有颜色一致，没有需要写入的豆格。");
+    onMerge: async (id) => {
+      try {
+        const result = await commitTextGrid(id);
+        if (result.applied) notify(`文字已落格，修改 ${result.cells} 格，可撤销恢复编辑`);
+        else if (result.reason === 'unchanged') notify('没有可写入的豆格：请检查文字位置、色号或锁定区域；文字图层已保留。');
+      } catch (error) { notify(error.message || '文字落格失败，已保留文字图层'); }
     },
     onUseCurrentColor: (id) => {
       const paletteId = currentPaletteId();
@@ -3974,13 +4689,49 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       notify('已添加独立图层；锁定后参与导出，底图未改变');
     },
   });
+  $('#textPanel').addEventListener('click',async event=>{
+    if (!event.target.closest('#ws-save-text-only')) return;
+    const layer=currentTextLayers().find(item=>item.id===get().editor.activeTextLayerId);
+    if (!layer) return;
+    const {w,h}=gridSize();
+    const palette=bridge.getGenerationPaletteColors();
+    try {
+      await ensureTextFontReady(layer);
+      const raster=rasterizeTextCached(layer,w,h);
+      const box=cellsBox(raster.cells);
+      if (!box) throw new Error('请将文字移入画布');
+      const blank=Array.from({length:box.height},()=>Array(box.width).fill(null));
+      const shift=cells=>cells.map(({x,y})=>({x:x-box.x0,y:y-box.y0}));
+      const grid=composeLockedTextGrid(blank,[{...layer,locked:true}],palette,{
+        strictMissingColors:true,
+        rasterize:()=>({cells:shift(raster.cells),paintLayers:raster.paintLayers?.map(group=>({...group,cells:shift(group.cells)}))})
+      });
+      const colors=new Map();
+      let totalBeads=0;
+      for (const row of grid) for (const color of row) if(color){colors.set(paletteIdOf(color),color);totalBeads++;}
+      const project={format:'libms-project',version:1,projectName:'文字图纸',savedAt:new Date().toISOString(),
+        canvas:{width:box.width,height:box.height},colors:[...colors.values()],stats:{usedColors:colors.size,totalBeads},
+        grid:grid.map(row=>row.map(c=>c?.code??null)),gridPaletteIds:grid.map(row=>row.map(c=>c?.paletteId??null))};
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(project)],{type:'application/json'}));
+      link.download='文字图纸.json';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+    } catch(error){notify(error.message);}
+  });
   const creativeEntries = document.createElement('div');
   creativeEntries.id = 'ws-creative-tools'; creativeEntries.className = 'ws-source-buttons';
+  function revealTextSettings() {
+    requestAnimationFrame(() => {
+      if (get().editor.tool !== 'text') return;
+      $('#ws-text-content')?.closest('.ws-field')?.scrollIntoView({block:'start',inline:'nearest'});
+    });
+  }
   function openCreativeText() {
     if (!currentTextLayers().length) addTextLayer();
     else store.setState({editor:{tool:'text',activeTextLayerId:get().editor.activeTextLayerId||currentTextLayers()[0].id},ui:{activePanel:'edit'}});
     right.classList.add('is-mobile-panel-open');
-    $('#textPanel').scrollIntoView({block:'nearest',inline:'nearest'});
+    revealTextSettings();
   }
   for (const [kind, title] of [['pattern','图纸图片识别'],['text','添加文字图层']]) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = title;
@@ -4046,6 +4797,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     creativeEntries.hidden = textHost?.hidden ?? true;
     if (qrHost) qrHost.hidden = !showQr;
     if (qrContext) qrContext.hidden = !showQr;
+    const objectProperties=$('#ws-object-properties');
+    if(objectProperties)objectProperties.hidden=Boolean(textHost?.hidden&&qrHost?.hidden);
   }
 
   let usageDialog = null;
@@ -4077,18 +4830,18 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     getPaletteColors: () => editorService.getPaletteColors(),
     notify,
     askConfirmation,
-    // 灌入成功后的工作台收尾，与「打开工程」(applyLoadedProject) 保持同一套口径：
-    // 清历史、清源图与文字/二维码图层、停在施工图视图、重读尺寸输入、适配视口。
+    getImportIdentity: () => JSON.stringify([bridge.getWorkbenchDocumentKey(), gridRevision, creativePaletteFingerprint(editorService.getPaletteColors())]),
+    commitImport: createPatternImportCommit({bridge,editor:editorService,
+      getIdentity:()=>JSON.stringify([bridge.getWorkbenchDocumentKey(),gridRevision,creativePaletteFingerprint(editorService.getPaletteColors())]),
+      getPalette:()=>editorService.getPaletteColors(),getObjects:()=>get().editor}),
+    // 导入只替换豆格，保留原参考图及撤销历史；独立对象和模板锁由事务拒绝覆盖。
     afterImport: () => {
-      editorService.clearHistory();
       store.setState({
-        source: { image: "", width: 0, height: 0 },
-        status: { hasSource: false, hasPattern: true, dirty: true, generationError: null },
+        status: { hasPattern: true, dirty: true, generationError: null },
         view: { mode: "pattern" },
         editor: {
           tool: "select", selectedCell: null, ...buildClearPalettePatch(),
           selection: null, hoveredCell: null,
-          textLayers: [], activeTextLayerId: null, qrLayers: [], activeQrLayerId: null,
         },
         ui: { exportDrawerOpen: false },
       });
@@ -4157,20 +4910,20 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       `<button type="button" data-ws-block-index="${i}" class="${i === build.block ? "active" : ""}" aria-label="区块 ${i + 1}">${i + 1}</button>`).join("");
     const count = $("#ws-block-count"); if (count) count.textContent = String(build.count);
     const advice = $("#ws-block-advice");
-    if (advice) advice.textContent = `最佳建议 ${advisedBlocks()} 块 · 当前 ${cols} × ${rows}`;
+    if (advice) advice.textContent = `最佳建议 ${advisedBlocks()} 块，当前 ${cols} × ${rows}`;
   }
   function renderBlockColors() {
     build.colors = blockColors();
     const host = $("#ws-block-colors"); if (!host) return;
     host.innerHTML = build.colors.map((color, i) =>
-      `<button type="button" data-ws-block-color="${esc(color.code)}" class="${color.code === build.color ? "active" : ""}" title="${esc(color.code)} · ${color.count} 颗"><span style="background:${esc(color.hex)}"></span><small>${esc(color.code)}</small></button>`).join("")
+      `<button type="button" data-ws-block-color="${esc(color.code)}" class="${color.code === build.color ? "active" : ""}" title="${esc(color.code)}，${color.count} 颗"><span style="background:${esc(color.hex)}"></span><small>${esc(color.code)}</small></button>`).join("")
       || '<p class="ws-note">当前区块没有豆子。</p>';
     const focus = $("#ws-build-focus");
     if (focus) {
       const { x0, y0, x1, y1 } = blockRect();
       focus.textContent = build.colors.length
-        ? `第 ${build.block + 1} / ${build.cols * build.rows} 块 · 行 ${y0 + 1}–${y1} 列 ${x0 + 1}–${x1} · ${build.colors.length} 色`
-        : `第 ${build.block + 1} / ${build.cols * build.rows} 块 · 空`;
+        ? `第 ${build.block + 1} / ${build.cols * build.rows} 块，行 ${y0 + 1}–${y1} 列 ${x0 + 1}–${x1}，${build.colors.length} 色`
+        : `第 ${build.block + 1} / ${build.cols * build.rows} 块，空`;
     }
   }
   function updateBuildOverlay() {
@@ -4232,7 +4985,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       else if (action === "prev") build.block = (build.block - 1 + total) % total;
       const next = blockLayout();
       $("#ws-block-count").textContent = String(build.count);
-      $("#ws-block-advice").textContent = `最佳建议 ${advisedBlocks()} 块 · 当前 ${next.cols} × ${next.rows}`;
+      $("#ws-block-advice").textContent = `最佳建议 ${advisedBlocks()} 块，当前 ${next.cols} × ${next.rows}`;
       renderBlockMap(); applyBuildColor(null); updateBuildOverlay(); renderer.requestDraw();
       return;
     }
@@ -4283,6 +5036,53 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     symmetryBar.append(button);
   }
   $('#gridEditorToolbar .sl-toolbar-drawing').append(symmetryBar);
+  const generationShortcuts = mountGenerationToolbar({
+    host: $('#gridEditorToolbar .sl-toolbar-drawing'), root: generationPanelRoot,
+    backgroundRoot: $('#ws-generation-background-host'), document, MutationObserver,
+  });
+  // Listener installation above is complete. Keep hidden originals in their
+  // delegated roots and forward SVG toolbar actions to those same controls.
+  sourceLegacyControls.classList.add('ws-retired-controls');
+  const sourcePreprocessHost=document.createElement('div');
+  sourcePreprocessHost.className='ws-size-source-settings';
+  const activateArtworkPreprocessing=()=>{
+    endDrag(true);
+    cropController.end(true);
+    store.setState({ui:{activePanel:'edit'},view:{mode:'pattern'},reference:{adjusting:false,displayMode:'normal'}});
+  };
+  const artworkPreprocess=createArtworkPreprocess({
+    bridge,editor:editorService,getState:get,getRevision:()=>gridRevision,notify,
+    setSelection:selection=>store.setState({editor:{selection,selectedCell:null}}),
+    setTool:tool=>{endDrag(true);store.setState({ui:{activePanel:'edit'},view:{mode:'pattern'},editor:{tool}});},
+    onChange:()=>{
+      clearTimeout(autoGenTimer);autoGenQueued=false;
+      const result=bridge.getResult();
+      store.setState({canvas:{width:result.width,height:result.height},status:{dirty:true,hasPattern:true}});
+      viewport.fitToViewport();syncResizeInputs();updateLiveSizeUi();renderer.requestDraw();
+    },
+  });
+  const sourcePreprocessToolbar=mountSourcePreprocessToolbar({
+    host:sourcePreprocessHost,root:sourceLegacyControls,document,icon:workspaceIcon,
+    activate:()=>{
+      // The preprocessing session owns the cancel snapshot, not the selected
+      // inspector tab. A tab change must not replace the original snapshot.
+      if(!sourceEditSnapshot||sourceEditSnapshot.url!==bridge.getResult().sourceOriginalUrl)openSourcePreprocessing();
+      else store.setState({ui:{activePanel:'source'},editor:{tool:'select'}});
+    },
+    hasSource:()=>get().status.hasSource,getRatio:()=>canonicalSource().cropRatio,
+    hasArtwork:artworkPreprocess.available,artworkAPI:artworkPreprocess,activateArtwork:activateArtworkPreprocessing,notify,
+    subscribe:listener=>store.subscribe(listener),
+  });
+  const cropArtworkButton=document.createElement('button');
+  cropArtworkButton.type='button';cropArtworkButton.id='ws-crop-artwork';cropArtworkButton.className='sl-tool-button';cropArtworkButton.textContent='裁剪作品';
+  cropArtworkButton.addEventListener('click',()=>{
+    sourcePreprocessToolbar.setArtworkTarget();
+    activateArtworkPreprocessing();
+    try{artworkPreprocess.crop('free');}catch(error){notify(error.message);}
+  });
+  $('#gridEditorToolbar .sl-toolbar-drawing').append(cropArtworkButton);
+  store.subscribe(()=>{cropArtworkButton.disabled=!artworkPreprocess.available();});
+  cropArtworkButton.disabled=!artworkPreprocess.available();
   symmetryControls.classList.add('ws-inline-symmetry');
   symmetryControls.querySelector('.ws-section-title')?.remove(); symmetryControls.querySelector('.ws-note')?.remove();
   $('#ws-symmetry-mode').closest('label').hidden = true;
@@ -4336,7 +5136,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   $("#textPanel").before($("#ws-context-text"));
   // 二维码的上下文条同样挪到它自己的面板上方，两个素材面板保持同构。
   $("#qrPanel").before($("#ws-context-qr"));
-  const toolNames={brush:"画笔",eraser:"橡皮擦",fill:"油漆桶",text:"文字",qr:"二维码",pan:"移动",eyedropper:"吸管",line:"直线",rect:"矩形",ellipse:"椭圆",heart:"心形",diamond:"菱形",star:"五角星",region:"矩形选区",wand:"相近色选择",same:"同色选择",connected:"连续区域",select:"选择",bead:"单豆"};
+  const toolNames={brush:"画笔",eraser:"橡皮擦",fill:"油漆桶",text:"文字",qr:"二维码",pan:"移动",eyedropper:"吸管",line:"直线",rect:"矩形",ellipse:"椭圆",heart:"心形",diamond:"菱形",star:"五角星",path:"路径",region:"矩形选区",wand:"相近色选择",same:"同色选择",connected:"连续区域",select:"选择",bead:"单豆"};
   toolNames.lasso='涂选'; toolNames['closed-lasso']='闭合套索'; toolNames['selection-move']='移动选区'; toolNames['reference-eyedropper']='参考图取色'; toolNames['source-eyedropper']='原图取色';
   function syncToolOptions(state){const tool=state.editor.tool;$("#ws-context-tool-label").textContent=toolNames[tool]||"工具";toolOptions.querySelectorAll("[data-tools]").forEach(group=>{const tools=group.dataset.tools.split(" ");group.hidden=group.dataset.menu?openToolMenu?group.dataset.menu!==openToolMenu:!tools.includes(tool):!tools.includes(tool);});toolOptions.querySelectorAll('[data-tool-menu]').forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.toolMenu===openToolMenu)));if(["select","region","lasso","closed-lasso","selection-move","reference-eyedropper","same","connected","wand"].includes(tool))$("#ws-context-selection-type").value=tool;selectionButtons.querySelectorAll('[data-selection-tool]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.selectionTool===tool)));$('#ws-shape-buttons').querySelectorAll('[data-tool]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tool===tool)));$('#ws-dropper-buttons')?.querySelectorAll('[data-tool]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tool===tool)));const active=state.editor.textLayers?.find(layer=>layer.id===state.editor.activeTextLayerId);$("#ws-context-text-summary").textContent=active?`${active.text||"空文字"}`:"添加或选择文字对象";const activeQr=state.editor.qrLayers?.find(layer=>layer.id===state.editor.activeQrLayerId);$("#ws-context-qr-summary").textContent=activeQr?`${activeQr.text||"空内容"}`:"添加或选择二维码对象";}
   const priorToolGroup=$("#ws-tool-details").closest(".ws-editor-group");priorToolGroup.querySelector(".ws-section-title").textContent="操作设置";$("#ws-tool-details").hidden=true;
@@ -4363,10 +5163,17 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // Artwork statistics belong to the bottom-left dock, not beside the color strip.
   viewBar.prepend(usageSummaryInline);
   // The dock spans the window but the color strip begins after the inspector/tool rail.
+  let usageAlignmentPending=false;
   const alignUsageActions=()=>{
+    if(usageAlignmentPending)return;
+    usageAlignmentPending=true;
+    requestAnimationFrame(()=>{
+    usageAlignmentPending=false;
     const strip=$('#ws-usage-strip'),swatch=strip.querySelector('.ws-swatch');
     const target=strip.getBoundingClientRect().left+(swatch?swatch.getBoundingClientRect().left-swatch.closest('.ws-usage-card').getBoundingClientRect().left:0);
-    viewBar.style.setProperty('--ws-usage-align',`${Math.max(0,target-viewBar.getBoundingClientRect().left)}px`);
+    const value=`${Math.max(0,target-viewBar.getBoundingClientRect().left)}px`;
+    if(viewBar.style.getPropertyValue('--ws-usage-align')!==value)viewBar.style.setProperty('--ws-usage-align',value);
+    });
   };
   const usageAlignmentObserver=new ResizeObserver(alignUsageActions);
   usageAlignmentObserver.observe($('#ws-canvas-stats'));usageAlignmentObserver.observe(viewBar);
@@ -4388,10 +5195,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // ① 左右面板独立折叠。只翻 class + 记忆：列宽由 CSS :has() 驱动
   //    （workspace.css「阶段 1」区段）。收起后**仅在 FIT 模式**重新适配 ——
   //    MANUAL 模式下用户刚调好的缩放不该被折叠动作重置（用户规格第 4 节）。
-  const bindPanelCollapse = (panel, storageKey, label) => {
+  const bindPanelCollapse = (panel, storageKey, label, iconName=null) => {
     if (!panel) return null;
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'ws-panel-collapse';
+    if(iconName){button.innerHTML=workspaceIcon(iconName);button.querySelector('svg')?.setAttribute('aria-hidden','true');}
     // 折叠/展开后的重适配必须【同步】生效，不能等 rAF：
     // rAF 在标签页后台化时会停摆（无头验收环境同样会帧饥饿），等帧的话
     // 用户折叠侧栏后缩放停在旧值，回来看到的是「画布扩大了但图没变大」。
@@ -4400,7 +5208,9 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     let mounted = false;
     const sync = (collapsed) => {
       panel.classList.toggle('is-collapsed', collapsed);
-      button.textContent = collapsed ? '›' : '‹';
+      if(panel.classList.contains('ws-palette-summary'))panel.classList.toggle('is-mobile-summary-open',!collapsed);
+      if(panel.classList.contains('ws-parameter-inspector'))panel.classList.toggle('is-mobile-panel-open',!collapsed);
+      if(!iconName)button.textContent = collapsed ? '›' : '‹';
       const hint = collapsed ? `展开${label}` : `收起${label}`;
       button.setAttribute('aria-label', hint); button.setAttribute('aria-expanded', String(!collapsed)); button.title = hint;
       try { localStorage.setItem(storageKey, collapsed ? '1' : '0'); } catch {}
@@ -4417,11 +5227,12 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     try { sync(localStorage.getItem(storageKey) === '1'); } catch { sync(false); }
     return { button, setCollapsed: sync };
   };
-  const paletteCollapse = bindPanelCollapse(paletteSummary, 'libms.workspace.palette.collapsed', '色板');
-  paletteSummary?.querySelector('h2')?.append(paletteCollapse.button);
+  const paletteCollapse = bindPanelCollapse(paletteSummary, 'libms.workspace.palette.collapsed', '左侧色板','panelLeft');
+  if(paletteCollapse){paletteCollapse.button.id='ws-toggle-palette-panel';top.prepend(paletteCollapse.button);}
   const taskPanel = $('.ws-inspector');
-  const taskCollapse = bindPanelCollapse(taskPanel, 'libms.workspace.task.collapsed', '任务面板');
-  $('.ws-inspector-head')?.append(taskCollapse.button);
+  const taskCollapse = bindPanelCollapse(taskPanel, 'libms.workspace.task.collapsed', '任务面板','panelRight');
+  const taskPanelHead=taskPanel?.querySelector('.ws-inspector-head');
+  if(taskPanelHead&&taskCollapse){taskPanelHead.hidden=false;taskCollapse.button.id='ws-toggle-task-panel';top.append(taskCollapse.button);}
   // ⑤ 专注模式：左右栏一起收、画布全宽，与单栏折叠共用同一套列宽机制
   //    （body.ws-focus-mode 在 CSS 里把两列压到 0）。快照记录进入前的两栏
   //    状态，退出时逐个还原；状态持久化，刷新后仍在专注模式。
@@ -4453,6 +5264,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   focusToggle.textContent = '专注'; focusToggle.setAttribute('aria-pressed', 'false');
   focusToggle.title = '专注模式：收起左右面板，画布全宽（F / Esc）';
   focusToggle.addEventListener('click', () => setFocusMode(!document.body.classList.contains('ws-focus-mode')));
+  for(const panelCollapse of [paletteCollapse,taskCollapse])panelCollapse?.button.addEventListener('click',event=>{if(document.body.classList.contains('ws-focus-mode')){event.stopImmediatePropagation();setFocusMode(false);panelCollapse.setCollapsed(false);}},true);
   try { if (localStorage.getItem(FOCUS_STORAGE_KEY) === '1') setFocusMode(true); } catch {}
   // ② 底栏「当前工具」：与统计行同级的 11px 小字，紧跟「C06 · N 颗」右侧（同一行内）。
   const dockTool = document.createElement('span');
@@ -4478,7 +5290,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   $("#ws-output-boards").addEventListener("click",async()=>{outputMenu.open=false;if(!get().status.hasPattern){notify("请先创建或打开图纸。");return;}try{await exportV2.boards({showCodes:$("#ws-board-codes").checked,showGrid:$("#ws-board-grid").checked,mirror:$("#ws-export-mirror").value});}catch(error){notify(error.message);}});
   const editActions=document.createElement("details");editActions.className="ws-output-menu";editActions.id="ws-edit-actions";editActions.innerHTML='<summary class="ws-button">编辑操作</summary><div class="ws-output-menu-list"></div>';right.querySelector('[data-ws-inspector="edit"]').append(editActions);
   const exteriorEditButton=document.createElement("button");exteriorEditButton.type="button";exteriorEditButton.id="ws-edit-remove-exterior";exteriorEditButton.textContent="去除外围底色";editActions.querySelector(".ws-output-menu-list").append(exteriorEditButton);
-  const editCommandEntries=[['复制','ws-copy-selection'],['剪切','ws-cut-selection'],['粘贴','ws-paste-selection'],['取消选择','ws-clear-selection'],['全选','ws-select-all'],['反选','ws-invert-selection']];
+  const editCommandEntries=[['裁剪作品','ws-crop-artwork'],['复制','ws-copy-selection'],['剪切','ws-cut-selection'],['粘贴','ws-paste-selection'],['取消选择','ws-clear-selection'],['全选','ws-select-all'],['反选','ws-invert-selection']];
   for(const [label,id]of editCommandEntries){const command=document.createElement('button');command.type='button';command.textContent=label;command.dataset.editCommand=id;command.addEventListener('click',()=>{const original=$('#'+id);if(original&&!original.disabled)original.click();});editActions.querySelector('.ws-output-menu-list').append(command);}
   editActions.addEventListener('toggle',()=>{if(editActions.open)editActions.querySelectorAll('[data-edit-command]').forEach(button=>{button.disabled=$('#'+button.dataset.editCommand)?.disabled!==false;});});
   exteriorEditButton.addEventListener("click",()=>{editActions.open=false;if(buildActive())setWorkspaceMode("edit");removeExteriorBackground();});
@@ -4489,7 +5301,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const openExportDrawer=()=>{surfaces.open('output');store.setState({ui:{exportDrawerOpen:true}});drawer.classList.add('open');refreshPosterPreview();};
   exportNow.addEventListener('click',openExportDrawer);
   top.querySelector('.ws-project-menu').after(exportNow);
-  const projectInfoButton=document.createElement('button');projectInfoButton.type='button';projectInfoButton.textContent='作品信息';projectInfoButton.id='ws-project-info';
+  const projectInfoButton=document.createElement('button');projectInfoButton.type='button';projectInfoButton.className='ws-section-toggle';projectInfoButton.innerHTML=`${workspaceIcon('chevD')}<span>作品信息</span>`;projectInfoButton.id='ws-project-info';
+  projectInfoButton.querySelector('svg')?.setAttribute('aria-hidden','true');
   const projectInfo = document.createElement('section'); projectInfo.className = 'ws-project-information';
   projectInfo.innerHTML = '<label class="ws-field">创作者<input id="ws-project-creator" maxlength="60" placeholder="填写创作者昵称" aria-label="创作者昵称"></label>';
   projectInfo.prepend(projectInfoButton);
@@ -4498,7 +5311,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   // 作品信息进【内容列】，不是右栏本身：右栏现在是一条「最左侧透明度条 + 内容列」的横向两栏，
   // 直接 prepend 到右栏会让作品信息变成并排的一列（实测被挤成 58px 宽，输入框没法用）。
   // 放进内容列后它保持原来的整幅宽度，也跟着内容一起滚动。
-  projectInfoBody.append(projectPanel); projectInfo.append(projectInfoBody); paletteContent.prepend(projectInfo);
+  projectInfoBody.append(projectNameField,projectInfo.querySelector('#ws-project-creator').closest('label'),projectPanel); projectInfo.append(projectInfoBody); paletteContent.prepend(projectInfo);
   projectInfoButton.setAttribute('aria-expanded','false');
   projectInfoButton.addEventListener('click',()=>{projectInfoBody.hidden=!projectInfoBody.hidden;projectInfoButton.setAttribute('aria-expanded',String(!projectInfoBody.hidden));});
   // 创作者默认署名（用户 2026-10-16 决策）：文档没有署名时预填「氪憩鞡丨时里白」，
@@ -4531,12 +5344,92 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const diagnosisGroup=document.createElement('section');diagnosisGroup.id='ws-check-tools';
   let diagnosticNode=diagnosticsStart;while(diagnosticNode){const next=diagnosticNode.nextSibling;diagnosisGroup.append(diagnosticNode);diagnosticNode=next;}
   checkPanel.prepend(diagnosisGroup);
-  right.querySelector('[data-ws-inspector="color"]').prepend(colorInspector);
+  checkPanel.setAttribute('data-ws-no-disclosure','');
+  for(const node of [...checkPanel.children])if(node!==diagnosisGroup)node.classList.add('ws-retired-controls');
+  // Color replacement remains accessible independently of hidden quantization.
+  moveToStep('10',colorInspector);
+  // The report remains available to background diagnostics; only structural
+  // diagnosis is presented. Inventory storage and its listeners are untouched.
+  $('#ws-check-results').classList.add('ws-retired-controls');
+  [...checkPanel.children].find(node=>node.classList.contains('ws-section-title')&&node.textContent==='真实检查结果')?.classList.add('ws-retired-controls');
+  right.querySelector('[data-ws-inspector="material"]').classList.add('ws-retired-controls');
+  // The inspection card presents structural diagnostics only. Retain live
+  // controls for services/tests, but do not expose repair/usage/build panels.
+  // Object properties remain a live tool surface outside inspection, rather
+  // than disappearing with the old edit panel that used to own their nodes.
+  const objectProperties=$('#textPanel').closest('.ws-editor-group');
+  objectProperties.id='ws-object-properties';inspectorScroll.append(objectProperties);
+  syncObjectPanelVisibility();
+  for(const panel of ['edit','build'])right.querySelector(`[data-ws-inspector="${panel}"]`)?.classList.add('ws-retired-controls');
+  let showStructural=false;
+  for(const node of [...diagnosisGroup.children]){
+    if(node.classList.contains('ws-section-title'))showStructural=node.textContent==='结构诊断';
+    if(!showStructural||node.id==='ws-inspection')node.classList.add('ws-retired-controls');
+  }
+  const rampHeading=[...colorInspector.children].find(node=>node.classList.contains('ws-section-title')&&node.textContent==='色阶');
+  let rampNode=rampHeading;
+  while(rampNode){const next=rampNode.nextSibling;steps.get('9').append(rampNode);rampNode=next;}
+  $('#ws-ramp-size').closest('label').classList.add('ws-retired-controls');
+  // Keep the canonical ramp-size setting; 5 is the existing editor default.
+  const fixedRamp = bindFiveLevelRamp({
+    getSize: () => get().editor.rampSize,
+    subscribe: listener => store.subscribe(listener),
+    normalize: () => {
+      $('#ws-ramp-size').value='5';
+      $('#ws-ramp-size').dispatchEvent(new Event('change',{bubbles:true}));
+    },
+  });
+  paletteSummary.querySelector('h2')?.classList.add('ws-retired-controls');
+  $('#ws-summary-usage').classList.add('ws-retired-controls');
+  paletteSummary.querySelector('.ws-summary-filter')?.classList.add('ws-retired-controls');
 
   const selectionActionBar=document.createElement('div');selectionActionBar.id='ws-selection-actionbar';selectionActionBar.className='ws-selection-actionbar';selectionActionBar.hidden=true;
-  selectionActionBar.innerHTML='<strong></strong><button type="button" id="ws-selection-open-color">换色</button>';
+  selectionActionBar.innerHTML='<strong></strong><button type="button" id="ws-selection-use-current" disabled>换为当前色</button><button type="button" id="ws-selection-open-color">换色</button>';
   ['ws-selection-move','ws-copy-selection','ws-cut-selection','ws-paste-selection','ws-erase-selection','ws-clear-selection'].forEach(id=>selectionActionBar.append($('#'+id)));
-  well.before(selectionActionBar);$('#ws-selection-open-color').addEventListener('click',()=>{openWorkspacePanel('color');$('#ws-current-color-target').focus();});
+  const cropSelectionButton=document.createElement('button');
+  cropSelectionButton.type='button';cropSelectionButton.id='ws-crop-selection';cropSelectionButton.textContent='保留选区';
+  cropSelectionButton.title='裁掉选区以外的图纸，支持撤销';
+  cropSelectionButton.addEventListener('click',()=>{
+    activateArtworkPreprocessing();
+    try{artworkPreprocess.cropSelection();}catch(error){notify(error.message);}
+  });
+  const syncCropSelection=()=>{const selection=get().editor.selection;cropSelectionButton.disabled=!artworkPreprocess.available()||!selection||Boolean(selection.mask);};
+  selectionActionBar.append(cropSelectionButton);store.subscribe(syncCropSelection);syncCropSelection();
+  const localRecolorPanel = document.createElement("section");
+  localRecolorPanel.className = "ws-step-card";
+  localRecolorPanel.id = "ws-local-recolor";
+  localRecolorPanel.setAttribute("data-ws-no-disclosure", "");
+  localRecolorPanel.hidden = true;
+  localRecolorPanel.innerHTML = '<h2>局部换色</h2><div class="ws-selection-actions"><button type="button" id="ws-local-recolor-close">关闭</button></div>';
+  const localRecolorInput = $("#ws-current-color-target");
+  const localRecolorActions = localRecolorPanel.querySelector(".ws-selection-actions");
+  localRecolorActions.before(localRecolorInput.closest("label"), $("#ws-current-color-impact"), localRecolorToggle.closest("label"));
+  localRecolorActions.prepend($("#ws-selection-color-replace"));
+  inspectorScroll.prepend(localRecolorPanel);
+  const closeLocalRecolor = () => {
+    if (localRecolorPanel.hidden) return;
+    localRecolorScope = null;
+    localRecolorToggle.checked = false;
+    localRecolorPanel.hidden = true;
+    renderer.requestDraw();
+  };
+  $("#ws-local-recolor-close").addEventListener("click", closeLocalRecolor);
+  store.subscribe((state) => {
+    if (!state.status.hasPattern || state.ui.activePanel !== "color" || (!state.editor.selection && !state.editor.selectedCell)) closeLocalRecolor();
+  });
+  well.before(selectionActionBar);
+  $("#ws-selection-open-color").addEventListener("click", () => {
+    if (document.body.classList.contains("ws-focus-mode")) setFocusMode(false);
+    if (right.classList.contains("is-collapsed")) taskCollapse?.setCollapsed(false);
+    openWorkspacePanel("color");
+    localRecolorPanel.hidden = false;
+    localRecolorInput.focus();
+  });
+  $('#ws-selection-use-current').addEventListener('click',()=>{
+    const selection=get().editor.selection,target=currentPaletteId();
+    if(!selection||!target||!editorService.resolveColor(target))return;
+    if(editorService.recolorSelection(selection,target))store.setState({editor:buildActivateColorPatch(target,paletteColors(),{highlight:false})});
+  });
   // 参考图调整态浮动工具条（用户 2026-10-16 决策：不进右栏）——画布底部居中，
   // 与顶部选区浮动条错开不重叠。节点全部从右栏隐藏组搬家（监听与状态零改动）：
   //   缩放滑杆 #ws-ref-scale + 读数、适配 #ws-ref-fit、恢复默认 #ws-ref-reset，
@@ -4652,11 +5545,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   exportButton.remove();outputMenu.remove();
   exportNow.after(saveNow);
 
-  const featureDialog=document.createElement('dialog');featureDialog.className='ws-feature-search';featureDialog.innerHTML='<div class="ws-help-head"><strong>找功能</strong><button type="button" aria-label="关闭">×</button></div><input type="search" placeholder="去背景、描边、库存、尺寸…" aria-label="查找功能"><div class="ws-feature-results"></div>';
+  const featureDialog=document.createElement('dialog');featureDialog.className='ws-feature-search';featureDialog.innerHTML='<div class="ws-help-head"><strong>找功能</strong><button type="button" aria-label="关闭">×</button></div><input type="search" placeholder="描边、尺寸、文字…" aria-label="查找功能"><div class="ws-feature-results"></div>';
   wrap.append(featureDialog);featureDialog.querySelector('button').addEventListener('click',()=>featureDialog.close());
 // 第 4 项是可选的「打开方式」。描边面板住在**顶栏工具选项行**（`#ws-tool-options > .ws-inline-outline`），
 // 不在右栏 —— 只切面板 + scrollIntoView 会滚到一个隐藏节点上，表现就是「点了没反应」。
-const features=[['生成尺寸','generation','ws-size-controls'],['生成去纯色背景','generation','ws-generation-background-host'],['画面调整 色调','source','ws-source-brightness-value'],['管理可用色卡','color','ws-available-open'],['描边','edit','ws-outline-preview','outline-panel'],['文字对象','edit','ws-text-objects'],['参考底图','edit','ws-ref-pick'],['诊断 检查 修复 低频色','check','ws-check-tools'],['库存 材料 用豆','material','inventoryPanel'],['图纸尺寸','project','ws-resize-open'],['本地版本 历史','project','ws-version-save'],['触屏按钮绘制','edit','ws-touch-enabled']];
+const features=[['生成尺寸','generation','ws-size-controls'],['画面调整 色调','source','ws-source-brightness-value'],['管理可用色卡','color','ws-available-open'],['描边','edit','ws-outline-preview','outline-panel'],['文字对象','edit','ws-text-objects'],['参考底图','edit','ws-ref-pick'],['诊断 检查 修复 低频色','check','ws-check-tools'],['图纸尺寸','project','ws-resize-open'],['本地版本 历史','project','ws-version-save'],['触屏按钮绘制','edit','ws-touch-enabled']];
   const renderFeatureResults=()=>{const query=featureDialog.querySelector('input').value.trim().toLowerCase(),results=featureDialog.querySelector('.ws-feature-results');results.replaceChildren();for(const [label,panel,id,action]of features){if(!$('#'+id)||query&&!label.toLowerCase().includes(query))continue;const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>{featureDialog.close();if(action==='outline-panel'){const trigger=$('#ws-toolbar-outline');if(trigger&&trigger.getAttribute('aria-pressed')!=='true')trigger.click();return;}openWorkspacePanel(panel);requestAnimationFrame(()=>$('#'+id)?.scrollIntoView({block:'center',behavior:'auto'}));});results.append(button);}if(!results.children.length)results.textContent='没有匹配的功能，试试其他关键词。';};
   featureDialog.querySelector('input').addEventListener('input',renderFeatureResults);
   const featureSearchButton=document.createElement('button');featureSearchButton.type='button';featureSearchButton.id='ws-find-feature';featureSearchButton.className='ws-button';featureSearchButton.textContent='找功能';featureSearchButton.addEventListener('click',()=>{renderFeatureResults();featureDialog.showModal();featureDialog.querySelector('input').focus();});top.append(featureSearchButton);
@@ -4681,20 +5574,40 @@ const features=[['生成尺寸','generation','ws-size-controls'],['生成去纯�
     hideInlineSizeSettings();
     hideInlineOutlineSettings();
     const tool=button.dataset.tool;
-    openToolMenu=SHAPE_TOOLS[tool]?'shape':['select','region','lasso','closed-lasso','selection-move','reference-eyedropper','wand','same','connected'].includes(tool)?'selection':null;
+    openToolMenu=tool==='path'||SHAPE_TOOLS[tool]?'shape':['select','region','lasso','closed-lasso','selection-move','reference-eyedropper','wand','same','connected'].includes(tool)?'selection':null;
     toolParametersOpen = button.closest('#ws-tool-options') ? true : tool === get().editor.tool ? !toolParametersOpen : true;
     syncToolOptions(get());
   }, true);
   wrap.addEventListener('click',event=>{const menu=event.target.closest('[data-tool-menu]');if(!menu)return;const name=menu.dataset.toolMenu;openToolMenu=openToolMenu===name?null:name;toolParametersOpen=Boolean(openToolMenu);$('#ws-tool-options').hidden=!toolParametersOpen;syncToolOptions(get());},true);
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.target?.closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('dialog[open]:not(#ws-resize-dialog)')) return;
-    if (/^[vntbeglrcmqwyuih]$/i.test(event.key)) {const tool=get().editor.tool;openToolMenu=SHAPE_TOOLS[tool]?'shape':['select','region','lasso','closed-lasso','selection-move','reference-eyedropper','wand','same','connected'].includes(tool)?'selection':null;toolParametersOpen = true;$('#ws-tool-options').hidden=false;syncToolOptions(get());}
+    if (/^[vntbeglrcmqwyuihp]$/i.test(event.key)) {const tool=get().editor.tool;openToolMenu=tool==='path'||SHAPE_TOOLS[tool]?'shape':['select','region','lasso','closed-lasso','selection-move','reference-eyedropper','wand','same','connected'].includes(tool)?'selection':null;toolParametersOpen = true;$('#ws-tool-options').hidden=false;syncToolOptions(get());}
   }, true);
   const inlineSizeSettings = document.createElement('div');
   inlineSizeSettings.className = 'ws-inline-size'; inlineSizeSettings.hidden = true;
   const sizeHome = document.createComment('generation size settings home');
   generationSizeBlock.before(sizeHome);
   inlineSizeSettings.append(resizeDialog); toolOptions.append(inlineSizeSettings);
+  const widthSettings=document.createElement('div');widthSettings.className='ws-explicit-width';
+  widthSettings.innerHTML='<label>宽度<input id="ws-explicit-width" type="number" min="10" max="5000" step="1" aria-label="图纸宽度（格），高度按比例"></label><button type="button" id="ws-explicit-width-apply">应用宽度</button>';
+  inlineSizeSettings.append(widthSettings);
+  $('#ws-explicit-width-apply').addEventListener('click',()=>{
+    try {
+      finishLiveSize();
+      const result=bridge.getResult(),fromSource=Boolean(result.sourceUrl)&&!result.manualEdited&&!lockedAuthority();
+      const ratio=fromSource?effectiveSourceRatio():result.height/result.width;
+      const target=sizeApi().deriveGenerationSizeFromWidth(Number($('#ws-explicit-width').value),ratio);
+      if(!target)throw new Error('请先上传图片或打开工程');
+      if(fromSource){sizeOrigin='manual';setLongEdgeDraft(target.longEdge);commitSize();}
+      else {
+        if(!result.grid?.length)throw new Error('请先上传图片或打开工程');
+        if(currentTextLayers().length||currentQrLayers().length)throw new Error('请先将文字和二维码应用到图纸，再调整整幅宽度');
+        if(bridge.getTemplateLockMask?.()?.some(row=>row.some(Boolean)))throw new Error('图纸含锁定区域，请先解除锁定');
+        editorService.executeCommand(createGridResizeCommand(bridge,{grid:result.grid,width:result.width,height:result.height,targetWidth:target.width,targetHeight:target.height,mode:'pattern'}));
+        syncLiveResize();
+      }
+    } catch(error){notify(error.message);}
+  });
   resizeDialog.querySelector('form').addEventListener('submit', event => event.preventDefault());
   const inlineAnchor = document.createElement('label');
   inlineAnchor.innerHTML = `锚点<select id="ws-resize-anchor-select">${resizeAnchors.map((anchor, index) => `<option value="${anchor}">${resizeAnchorLabels[index]}</option>`).join('')}</select>`;
@@ -4703,93 +5616,101 @@ const features=[['生成尺寸','generation','ws-size-controls'],['生成去纯�
     resizeDialog.querySelector(`[name="ws-resize-anchor"][value="${event.target.value}"]`).checked = true;
     syncResizeSummary();
   });
-  // ── 行内「尺寸设置」滑杆：位置 ↔ 长边值 映射 ──────────────────────────
-  // 原生 range 把 1–1000 线性铺在 90px 轨道上：每拖 1px 跳约 11 格，从轨道中段
-  // 抓起的一瞬间能从 104 直接蹦到 500 —— 用户原话「轻微一点数据变化超级多」。
-  // 90px 的轨道物理上装不下 1000 个「一格一位」，所以常用区一格一位、大尺寸区
-  // 十格一位（精确到格由两侧 ±1 按钮 / 方向键 / 滚轮负责）：
-  //   · 位置 0–149  ↔ 值 1–150    常用区间距 1px/格，慢拖就是一格一格
-  //   · 位置 150–234 ↔ 值 160–1000 每位置 10 格，大尺寸区快速跨域
-  // 往返必须精确（valueToPosition(positionToValue(p))===p），否则 UI 同步会把
-  // 用户的值改掉。
-  const LIVE_SIZE_FINE_MAX=150,LIVE_SIZE_COARSE_BASE=160,LIVE_SIZE_COARSE_STEP=10,LIVE_SIZE_MAX_POSITION=LIVE_SIZE_FINE_MAX+(1000-LIVE_SIZE_COARSE_BASE)/LIVE_SIZE_COARSE_STEP;
-  const liveSizeValueToPosition=value=>{const v=Math.round(Number(value));if(!Number.isFinite(v))return 0;return v<=LIVE_SIZE_FINE_MAX?Math.max(0,v-1):Math.min(LIVE_SIZE_MAX_POSITION,LIVE_SIZE_FINE_MAX+Math.round((v-LIVE_SIZE_COARSE_BASE)/LIVE_SIZE_COARSE_STEP));};
-  const liveSizePositionToValue=position=>{const p=Math.round(Number(position));if(!Number.isFinite(p))return 1;return p<LIVE_SIZE_FINE_MAX?Math.max(1,p+1):Math.min(1000,LIVE_SIZE_COARSE_BASE+(p-LIVE_SIZE_FINE_MAX)*LIVE_SIZE_COARSE_STEP);};
+  // 原生滑杆直接使用真实格数，数值框、预设和无障碍读数保持一致。
   /** 当前可用的长边值域：未编辑的源图走生成尺寸（10–500），手工图案走结构缩放（1–1000）。 */
-  const liveSizeBounds=()=>{const result=bridge.getResult();return result.sourceUrl&&!result.manualEdited?{min:10,max:500}:{min:1,max:1000};};
-  // liveSizeEdge = 当前长边（值空间）。拖拽映射 / 步进 / 预设 / UI 同步都写它，
-  // 让步进永远从「上次生效的格数」继续——「＋29 扩张后再点 ＋1」也回得上。
-  // liveSizeSyntheticInput 标记「这次 input 带确切格数」：粗区只有 10 的倍数
-  // 能靠拖拽到达，其余整数（如 311）要一格不差就得走这个通道。
-  let liveSizeEdge=null,liveSizeSyntheticInput=false;
-  const liveSize = document.createElement('label'); liveSize.className='ws-live-size';
-  liveSize.innerHTML='<output id="ws-live-size-value" aria-live="polite"></output><button type="button" class="ws-size-step" data-live-size-step="-1" aria-label="长边减一格" title="长边减一格（按住 Shift 减十格）">−</button><input id="ws-live-size-range" type="range" min="0" max="'+LIVE_SIZE_MAX_POSITION+'" step="1" aria-label="图纸长边（格）：拖动逐格调整，也可用两侧按钮或方向键"><button type="button" class="ws-size-step" data-live-size-step="1" aria-label="长边加一格" title="长边加一格（按住 Shift 加十格）">+</button>';
+  const liveSizeBounds=(result=bridge.getResult())=>result.sourceUrl&&!result.manualEdited?{min:10,max:5000}:{min:1,max:1000};
+  let liveSizeEdge=null;
+  const liveSize = document.createElement('div'); liveSize.className='ws-live-size';
+  liveSize.innerHTML='<output id="ws-live-size-value" aria-live="polite"></output><input id="ws-live-size-range" data-ws-slider-custom="true" type="range" min="1" max="1000" step="1" aria-label="图纸长边（格）：拖动或使用方向键调整"><span class="ws-live-size-stepper"><output id="ws-live-size-number" aria-label="图纸长边格数"></output><span class="ws-live-size-arrows"><button type="button" id="ws-live-size-increase" aria-label="增加图纸长边一格" title="增加一格，按住 Shift 增加十格">▴</button><button type="button" id="ws-live-size-decrease" aria-label="减少图纸长边一格" title="减少一格，按住 Shift 减少十格">▾</button></span></span>';
+  for(const [id,path] of [['ws-live-size-increase','M2 6l4-4 4 4'],['ws-live-size-decrease','M2 2l4 4 4-4']]){
+    liveSize.querySelector('#'+id).innerHTML=`<svg viewBox="0 0 12 8" width="10" height="7" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
   const sizeNumbers=$('#ws-resize-width').closest('.ws-selection-actions');sizeNumbers.hidden=true;sizeNumbers.before(liveSize);
   $('#ws-resize-apply').hidden=true;$('#ws-resize-apply').style.display='none';
   let liveSizeBaseline=null, liveSizeCommand=null;
   let liveSizeSource=null, liveSizeAppliedGrid=null, liveSizeAppliedRevision=-1;
+  let pendingLiveSize=null, liveSizeTimer=null;
   // The size slider scales the whole pattern. Only directional +29 buttons
   // use canvas expansion; size changes must never invoke cropping.
   resizeDialog.querySelector('[name="ws-resize-mode"][value="pattern"]').checked=true;
   resizeDialog.querySelector('.ws-resize-modes').hidden=true;
   resizeDialog.querySelector('.ws-resize-modes').style.display='none';
   $('#ws-resize-anchor-wrap').hidden=true;
-  const updateLiveSizeUi=()=>{const result=bridge.getResult();const slider=$('#ws-live-size-range');$('#ws-live-size-value').textContent=`${result.width} × ${result.height}`;if(!liveSizeBaseline){const bounds=liveSizeBounds();const edge=clamp(Math.max(result.width,result.height),bounds.min,bounds.max);liveSizeEdge=edge;slider.value=String(liveSizeValueToPosition(edge));}};
+  const syncLiveSizeReadout=(edge)=>{const bounds=liveSizeBounds();$('#ws-live-size-number').textContent=String(edge);$('#ws-live-size-increase').disabled=Boolean(lockedAuthority())||edge>=bounds.max;$('#ws-live-size-decrease').disabled=Boolean(lockedAuthority())||edge<=bounds.min;};
+  const updateLiveSizeUi=()=>{const result=bridge.getResult();const slider=$('#ws-live-size-range');if(pendingLiveSize||pendingGenerationSize)return;const explicitSource=result.sourceUrl&&!result.manualEdited&&!lockedAuthority()&&longEdgeAuthority===LONG_EDGE_AUTHORITY.USER_EXPLICIT;const target=explicitSource?(draftSize()||result):result;$('#ws-live-size-value').textContent=`${target.width} × ${target.height}`;if(!liveSizeBaseline){const bounds=liveSizeBounds();const edge=clamp(explicitSource?longEdgeDraft:Math.max(result.width,result.height),bounds.min,bounds.max);liveSizeEdge=edge;slider.min=String(bounds.min);slider.max=String(bounds.max);slider.value=String(edge);syncLiveSizeReadout(edge);}};
   function finishLiveSize() {
-    if(liveSizeCommand){editorService.executeCommand(liveSizeCommand);liveSizeAppliedGrid=bridge.getResult().grid;liveSizeAppliedRevision=gridRevision;}
+    sizePointerDragging=false;clearTimeout(liveSizeTimer);
+    const pending=pendingLiveSize;pendingLiveSize=null;sizeDragPreview.hide();
+    if(pending&&!lockedAuthority()&&pending.grid===bridge.getResult().grid&&pending.revision===gridRevision&&pending.sourceRevision===sizeSourceRevision){
+      const result=bridge.getResult();
+      if(!liveSizeSource||result.grid!==liveSizeAppliedGrid||gridRevision!==liveSizeAppliedRevision)liveSizeSource={grid:result.grid,width:result.width,height:result.height};
+      const target=previewDimensions(liveSizeSource.width,liveSizeSource.height,pending.edge);
+      if(target.width!==result.width||target.height!==result.height){
+        liveSizeCommand=createGridResizeCommand(bridge,{grid:result.grid,width:result.width,height:result.height,patternSource:liveSizeSource,targetWidth:target.width,targetHeight:target.height,mode:'pattern'});
+        editorService.executeCommand(liveSizeCommand);liveSizeAppliedGrid=bridge.getResult().grid;liveSizeAppliedRevision=gridRevision;syncLiveResize();
+      }
+    }
+    flushGenerationSize();
     liveSizeBaseline=null;liveSizeCommand=null;updateLiveSizeUi();
   }
   const syncLiveResize = () => {const result=bridge.getResult();store.setState({canvas:{width:result.width,height:result.height},editor:{selection:null,selectedCell:null},status:{dirty:true,hasPattern:true}});viewport.fitToViewport();syncResizeInputs();updateLiveSizeUi();};
   $('#ws-live-size-range').addEventListener('input',event=>{
     if(lockedAuthority())return;
-    // 滑杆的 value 是「位置」不是格数：换算回长边。步进按钮 / 预设有精确值通道。
-    const exact=liveSizeSyntheticInput?liveSizeEdge:null;
-    liveSizeSyntheticInput=false;
-    const bounds=liveSizeBounds();
-    const edge=clamp(exact!==null?exact:liveSizePositionToValue(Number(event.target.value)),bounds.min,bounds.max);
-    liveSizeEdge=edge; // 记住刚生效的格数：下一步步进从它继续，不从轨道位置反推
+    if(sizeDragStart)sizeDragStart.changed=true;
+    clearTimeout(autoGenTimer);autoGenQueued=false;
+    if(bridge.isGenerating?.())bridge.cancelGeneration?.();
+    const result=bridge.getResult();
+    const bounds=liveSizeBounds(result);
+    const edge=clamp(Math.round(Number(event.target.value)),bounds.min,bounds.max);
+    liveSizeEdge=edge;
+    event.target.value=String(edge);
+    syncLiveSizeReadout(edge);
+    const previewTarget=previewDimensions(result.width,result.height,edge);
+    $('#ws-live-size-value').textContent=`${previewTarget.width} × ${previewTarget.height}`;
     sizeOrigin='manual';setLongEdgeDraft(edge);
-    setLongEdgeAuthority(LONG_EDGE_EVENT.USER_APPLIED);pushDraftToBridge();
     // Unedited source images must regenerate at the requested resolution;
     // structural resize would mark them manually edited and block generation.
-    if(bridge.getResult().sourceUrl&&!bridge.getResult().manualEdited){requestLiveGenerationSize();return;}
-    if(!liveSizeBaseline){const result=bridge.getResult();if(!result.grid?.length)return;
-      if(!liveSizeSource||result.grid!==liveSizeAppliedGrid||gridRevision!==liveSizeAppliedRevision)liveSizeSource={grid:structuredClone(result.grid),width:result.width,height:result.height};
-      liveSizeBaseline={grid:structuredClone(result.grid),width:result.width,height:result.height};}
-    const longEdge=Math.max(liveSizeSource.width,liveSizeSource.height);
-    const targetWidth=Math.max(1,Math.round(liveSizeSource.width*edge/longEdge)),targetHeight=Math.max(1,Math.round(liveSizeSource.height*edge/longEdge));
-    liveSizeCommand=createGridResizeCommand(bridge,{...liveSizeBaseline,patternSource:liveSizeSource,targetWidth,targetHeight,mode:'pattern'});
-    liveSizeCommand.execute();liveSizeAppliedGrid=bridge.getResult().grid;liveSizeAppliedRevision=gridRevision;syncLiveResize();
+    if(result.sourceUrl&&!result.manualEdited){requestLiveGenerationSize();return;}
+    setLongEdgeAuthority(LONG_EDGE_EVENT.USER_APPLIED);pushDraftToBridge();
+    if(!result.grid?.length)return;
+    const previewSource=liveSizeSource&&result.grid===liveSizeAppliedGrid&&gridRevision===liveSizeAppliedRevision?liveSizeSource:result;
+    const target=previewDimensions(previewSource.width,previewSource.height,edge);
+    $('#ws-live-size-value').textContent=`${target.width} × ${target.height}`;
+    pendingLiveSize={edge,grid:result.grid,revision:gridRevision,sourceRevision:sizeSourceRevision};
+    if(splitComparison.getState().enabled)splitComparison.reset();
+    sizeDragPreview.show(edge,previewSource);clearTimeout(liveSizeTimer);
+    if(!sizePointerDragging)liveSizeTimer=setTimeout(finishLiveSize,120);
   });
+  $('#ws-live-size-range').addEventListener('pointerdown',event=>{beginSizeDrag(event);clearTimeout(liveSizeTimer);});
+  $('#ws-live-size-range').addEventListener('pointerup',finishLiveSize);
+  $('#ws-live-size-range').addEventListener('pointercancel',()=>{pendingLiveSize=null;clearTimeout(liveSizeTimer);cancelSizeDrag();updateLiveSizeUi();});
   $('#ws-live-size-range').addEventListener('change',finishLiveSize);
   $('#ws-live-size-range').addEventListener('blur',finishLiveSize);
-  resizeDialog.querySelectorAll('[data-resize-preset]').forEach(button=>button.addEventListener('click',()=>{const slider=$('#ws-live-size-range');const value=Number(button.dataset.resizePreset);liveSizeEdge=value;liveSizeSyntheticInput=true;slider.value=String(liveSizeValueToPosition(value));slider.dispatchEvent(new Event('input',{bubbles:true}));finishLiveSize();}));
-  /** 步进：按钮 / 方向键统一按「值 ±1（Shift ±10）」走，再换算成滑杆位置——一格不差。 */
-  const liveSizeStep=(delta)=>{if(!delta)return;const slider=$('#ws-live-size-range');const bounds=liveSizeBounds();const current=clamp(liveSizeEdge!==null?liveSizeEdge:liveSizePositionToValue(Number(slider.value)),bounds.min,bounds.max);const next=clamp(current+delta,bounds.min,bounds.max);liveSizeEdge=next;liveSizeSyntheticInput=true;slider.value=String(liveSizeValueToPosition(next));slider.dispatchEvent(new Event('input',{bubbles:true}));if(liveSizeCommand)finishLiveSize();};
-  liveSize.addEventListener('click',event=>{const button=event.target.closest('[data-live-size-step]');if(!button)return;liveSizeStep(Number(button.dataset.liveSizeStep)*(event.shiftKey?10:1));});
+  resizeDialog.querySelectorAll('[data-resize-preset]').forEach(button=>button.addEventListener('click',()=>{const slider=$('#ws-live-size-range');const value=Number(button.dataset.resizePreset);slider.value=String(value);slider.dispatchEvent(new Event('input',{bubbles:true}));finishLiveSize();}));
+  /** 方向键按真实格数步进。 */
+  const liveSizeStep=(delta)=>{if(!delta||lockedAuthority())return;const slider=$('#ws-live-size-range');const bounds=liveSizeBounds();const current=clamp(liveSizeEdge!==null?liveSizeEdge:Number(slider.value),bounds.min,bounds.max);const next=clamp(current+delta,bounds.min,bounds.max);if(next===current)return;slider.value=String(next);slider.dispatchEvent(new Event('input',{bubbles:true}));};
+  $('#ws-live-size-increase').addEventListener('click',event=>liveSizeStep(event.shiftKey?10:1));
+  $('#ws-live-size-decrease').addEventListener('click',event=>liveSizeStep(event.shiftKey?-10:-1));
   $('#ws-live-size-range').addEventListener('keydown',event=>{
     if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'&&event.key!=='ArrowUp'&&event.key!=='ArrowDown')return;
-    event.preventDefault(); // 原生方向键按 position 步进（粗区一步 10 格）；这里按值步进
+    event.preventDefault(); // 保留 Shift 按十格步进。
     liveSizeStep((event.key==='ArrowRight'||event.key==='ArrowDown'?1:-1)*(event.shiftKey?10:1));
   });
   // 滚轮与方向键同语义：±1，Shift ±10（和「生成尺寸」的滚轮一致）。
   $('#ws-live-size-range').addEventListener('wheel',event=>{event.preventDefault();if(lockedAuthority())return;liveSizeStep((event.deltaY<0?1:-1)*(event.shiftKey?10:1));},{passive:false});
   store.subscribe((state,patch={})=>{if(patch.canvas&&!liveSizeBaseline)updateLiveSizeUi();});
-  const expansionButtons=document.createElement('div'); expansionButtons.className='ws-inline-expand';
-  expansionButtons.innerHTML=[['left','左'],['right','右'],['top','上'],['bottom','下']].map(([direction,label])=>`<button type="button" data-expand-direction="${direction}">${label}＋29</button>`).join('');
-  inlineSizeSettings.append(expansionButtons);
-  expansionButtons.addEventListener('click',event=>{
-    const direction=event.target.closest('[data-expand-direction]')?.dataset.expandDirection;if(!direction)return;finishLiveSize();
-    const result=bridge.getResult();if(!result.grid?.length)return;
-    const targetWidth=result.width+(['left','right'].includes(direction)?29:0),targetHeight=result.height+(['top','bottom'].includes(direction)?29:0);
-    if(targetWidth>1000||targetHeight>1000){notify('图纸尺寸最多为 1000 × 1000 格');return;}
-    const gridCommand=createGridResizeCommand(bridge,{grid:result.grid,width:result.width,height:result.height,targetWidth,targetHeight,mode:'canvas',anchor:{left:'right',right:'left',top:'bottom',bottom:'top'}[direction]});
-    const before=structuredClone(currentTextLayers()),after=before.map(layer=>({...layer,x:layer.x+(direction==='left'?29:0),y:layer.y+(direction==='top'?29:0)})),active=get().editor.activeTextLayerId;
-    editorService.executeCommand(createEditorCommand({kind:'structure',type:'RESIZE_CANVAS',label:`${direction}＋29`,execute:()=>{const ok=gridCommand.execute();if(ok)setTextLayers(structuredClone(after),active);return ok;},undo:()=>{const ok=gridCommand.undo();if(ok)setTextLayers(structuredClone(before),active);return ok;},redo:()=>{const ok=gridCommand.redo();if(ok)setTextLayers(structuredClone(after),active);return ok;}}));
-    syncLiveResize();
+  store.subscribe((state,patch={})=>{
+    const pending=pendingLiveSize||pendingGenerationSize;
+    if(!pending)return;
+    if(patch.source||patch.palette||patch.generation||pending.grid!==bridge.getResult().grid){
+      pendingLiveSize=null;pendingGenerationSize=null;sizeDragStart=null;sizePointerDragging=false;clearTimeout(liveSizeTimer);clearTimeout(liveGenerationSizeTimer);sizeDragPreview.hide();updateLiveSizeUi();
+    }
   });
+  // Preprocessing belongs to the size submenu, never to the primary tool row.
+  inlineSizeSettings.append(sourcePreprocessHost);
   function hideInlineSizeSettings() {
     const inline = toolOptions.querySelector('.ws-inline-size'); if (!inline || inline.hidden) return;
+    sourcePreprocessToolbar.close();
     finishLiveSize();inline.hidden = true; delete toolOptions.dataset.settings;
     sizeHome.after(generationSizeBlock); resizeDialog.close();
     $('#ws-toolbar-size')?.setAttribute('aria-expanded', 'false');
@@ -4798,6 +5719,7 @@ const features=[['生成尺寸','generation','ws-size-controls'],['生成去纯�
     if (!inlineSizeSettings.hidden) { hideInlineSizeSettings(); return; }
     hideInlineOutlineSettings();
     syncResizeInputs();
+    $('#ws-explicit-width').value=String(bridge.getResult().width||2000);
     updateLiveSizeUi();
     if (generation) { resizeDialog.removeAttribute('open'); inlineSizeSettings.append(generationSizeBlock); }
     else { sizeHome.after(generationSizeBlock); resizeDialog.setAttribute('open', ''); }
@@ -4811,6 +5733,147 @@ const features=[['生成尺寸','generation','ws-size-controls'],['生成去纯�
     navigateSize: () => showInlineSizeSettings(workareaForPanel(get().ui.activePanel) === 'generate' && Boolean(bridge.getResult().sourceUrl) && !lockedAuthority() && !bridge.getResult().manualEdited),
   });
   attachTemplatePanel({ host: wrap, bridge, editorService, getState: get, notify });
+  const documentWorkbench=createDocumentWorkbench({
+    store:window.libmsStore,storeApi:window.libmsStoreApi,editor:editorService,
+    persist:createIndexedDbVersionStorage(),
+    captureUi:()=>({longEdgeDraft,sizeOrigin,longEdgeAuthority}),
+    restoreUi:saved=>{
+      longEdgeDraft=saved?.longEdgeDraft||Number(window.libmsStore.get('processingState','generationLongEdge'))||97;
+      sizeOrigin=saved?.sizeOrigin||'auto';longEdgeAuthority=saved?.longEdgeAuthority||LONG_EDGE_AUTHORITY.AUTO;
+    },
+    prepareSwitch:async()=>{
+      documentTransition=true;
+      importPreview.hide();
+      sourcePickCandidates.close();originalPickRequest++;referencePickRequest++;referencePointerGesture=null;
+      clearTimeout(sourceAdjustmentPreviewTimer);sourceAdjustmentPreviewActive=false;
+      splitComparison.reset();
+      endDrag(true);cropController.end(true);clearDwell();touchPoints.clear();gesturePair=null;touchAction=false;creativeOpening=null;
+      clearTimeout(autoGenTimer);autoGenQueued=false;
+      clearTimeout(liveSizeTimer);clearTimeout(liveGenerationSizeTimer);clearTimeout(reductionTimer);
+      pendingLiveSize=null;pendingGenerationSize=null;sizeDragStart=null;sizePointerDragging=false;
+      sizeDragPreview.hide();sizeSourceRevision+=1;
+      try{await bridge.prepareDocumentSwitch();}catch(error){documentTransition=false;throw error;}
+    },
+    afterActivate:async()=>{
+      detectedMultiple=1;detectedForUrl=bridge.getResult().grid?.length?get().source.image:null;detecting=false;multipleDetection=null;multipleDetectionUrl=null;
+      sourceImage=null;sourceImageUrl='';sourceLayout=null;orientedSourceCache=null;sourceEditSnapshot=null;
+      liveSizeSource=null;liveSizeAppliedGrid=null;liveSizeAppliedRevision=-1;liveSizeBaseline=null;liveSizeCommand=null;
+      gridRevision+=1;structuralCache={revision:-1,tinyMaxSize:-1,value:null};boardSplitCache=null;
+      ignoredIssueKeys.clear();repairPreview=null;inspectionState=createInspectionState();textColorTarget=null;
+      resetReductionPreview();hideBackgroundPreview();backgroundPreviewRunning=false;cellColorPopover.close();
+      try{await bridge.syncDocumentControls();}finally{documentTransition=false;}
+      generationPanel.setState({...get().generation,maxColors:get().palette.maxColors,sampling:({'edge-aware':'edge','linear-mean':'mean'})[get().generation.sampling]||get().generation.sampling,strategy:null},false);
+      editorService.invalidateUsageCounts();updateHistory();syncLegacy();paint(get(),{source:true,canvas:true,palette:true,editor:true,status:true,stats:true});
+      renderer.requestDraw();syncSizeUi();updateLiveSizeUi();
+      if(get().source.image&&!bridge.getResult().grid?.length)scheduleInitialGeneration();
+    },
+  });
+  documentWorkbench.initialize();
+  const workspaceSaveStatus=document.createElement('p');workspaceSaveStatus.className='ws-note';workspaceSaveStatus.setAttribute('role','status');
+  const workspaceAutosave=createWorkspaceAutosave({save:()=>documentWorkbench.save(),canSave:()=>documentWorkbench.isSaveApproved()&&!documentTransition&&!documentWorkbench.isBusy()&&!sizePointerDragging&&!pendingLiveSize&&!pendingGenerationSize&&!get().status.generating,onStatus:message=>{workspaceSaveStatus.textContent=message;}});
+  documentWorkbench.getRecoveryInfo().then(info=>{if(info)workspaceSaveStatus.textContent=`发现上次保存的 ${info.count} 个作品，请点击“恢复作品库”；未确认前不会自动覆盖。`;}).catch(error=>{workspaceSaveStatus.textContent=error.message;});
+  const documentSignature=()=>{const r=documentWorkbench.getState();return JSON.stringify([r.activeId,r.epoch,r.order,r.order.map(id=>[r.entries[id].name,r.entries[id].parameterMode]),r.schemes?.order.map(id=>[id,r.schemes.entries[id].name]),r.sharedParameters]);};
+  let previousDocumentSignature=documentSignature();
+  window.libmsStore.subscribe('documentState',()=>{
+    const signature=documentSignature();
+    if(signature!==previousDocumentSignature){previousDocumentSignature=signature;if(!documentTransition)workspaceAutosave.schedule();}
+  });
+  for(const namespace of ['sourceState','processingState','referenceState','editorState'])window.libmsStore.subscribe(namespace,(_value,context)=>{
+    if(documentTransition||!get().status.hasPattern&&!get().status.hasSource)return;
+    // Hover/focus and worker progress do not represent a document edit.
+    if(namespace==='editorState')return;
+    if(namespace==='processingState'&&get().status.generating)return;
+    workspaceAutosave.schedule();
+  });
+  window.addEventListener('libms:grid-edited',()=>workspaceAutosave.schedule());
+  window.addEventListener('libms:artwork-generation-completed',()=>workspaceAutosave.schedule());
+  store.subscribe((_state,patch)=>{if(!documentTransition&&patch.editor&&['textLayers','qrLayers'].some(key=>Object.hasOwn(patch.editor,key)))workspaceAutosave.schedule();});
+  mountDocumentLibrary({host:left,workbench:documentWorkbench,subscribe:listener=>window.libmsStore.subscribe('documentState',listener),notify,confirm:askConfirmation,
+    importImages:async files=>{
+      const added=[],failures=[];
+      for(const file of files){try{
+        const prepared=await bridge.prepareWorkspaceImage(file);
+        const snapshot=createImageDocumentSession(window.libmsStoreApi,window.libmsStore,prepared);
+        added.push(await documentWorkbench.addSnapshot(snapshot,prepared.name.replace(/\.[^.]+$/,'')));
+      }catch(error){failures.push(`${file.name}：${error.message}`);}}
+      if(added.length)await documentWorkbench.activate(added[0]);
+      return `已添加 ${added.length} 张图片${failures.length?'；'+failures.join('；'):''}`;
+    },
+  });
+  left.querySelector('.ws-document-library .ws-step-content')?.append(workspaceSaveStatus);
+  const creativeRamp=mountCreativeRampPanel({host:steps.get('9'),bridge,getPalette:paletteColors,getBaseId:currentPaletteId,
+    onChange:()=>{paint(get(),{editor:true});renderer.requestDraw();}});
+  mountCreativeObjectsPanel({host:inspectorScroll,bridge,onEditPath:editSavedPath,onChange:()=>renderer.requestDraw(),
+    onApply:(collection,item)=>{
+      const base=bridge.getResult().grid;
+      const data=bridge.getCreativeWorkspace();
+      const {composition:solo,remaining:afterData}=planCreativeMerge(data,collection,item.id,bridge.getResult().colors);
+      const composed=composeCreativeGrid(base,solo,{palette:paletteColors(),locked:bridge.isCellLocked,usedColors:bridge.getResult().colors,revision:gridRevision});
+      const changes=[];
+      for(let y=0;y<base.length;y++)for(let x=0;x<base[y].length;x++){
+        const before=base[y][x],after=composed[y][x];
+        if(paletteIdOf(before)!==paletteIdOf(after))changes.push({x,y,before,after});
+      }
+      const cells=createCellCommand(bridge,{type:'CREATIVE_MERGE',label:'合并路径与效果',changes,width:base[0].length,height:base.length});
+      editorService.executeCommand(createEditorCommand({kind:'creative',type:'CREATIVE_MERGE',label:'合并路径与效果',affectedCells:changes.length,width:base[0].length,height:base.length,
+        execute:()=>{if(changes.length&&!cells.execute())return false;bridge.setCreativeWorkspace(afterData);return true;},
+        undo:()=>{if(changes.length&&!cells.undo())return false;bridge.setCreativeWorkspace(data);return true;},
+        redo:()=>{if(changes.length&&!cells.redo())return false;bridge.setCreativeWorkspace(afterData);return true;}}));
+      renderer.requestDraw();
+    }});
+  window.libmsStore.subscribe('documentState',()=>{creativeRamp.render();renderer.requestDraw();workspaceAutosave.schedule();});
+  const creativeEntry=document.createElement('button');
+  creativeEntry.type='button';creativeEntry.textContent='创作';
+  creativeEntry.id='ws-creative-open';
+  viewBar.querySelector('.ws-view-modes').append(creativeEntry);
+  creativeEntry.addEventListener('click',()=>{
+    if(document.body.classList.contains('ws-focus-mode'))setFocusMode(false);
+    if(right.classList.contains('is-collapsed'))taskCollapse?.setCollapsed(false);
+    openWorkspacePanel('color');
+    $('#ws-creative-objects')?.scrollIntoView({block:'nearest'});
+  });
+  mountCreativeTilesPanel({host:inspectorScroll,bridge,editorService,getSelection:()=>get().editor.selection,
+    onStampTool:config=>{stampConfig=config;if(config){gridToolbar.setTool('select');store.setState({view:{mode:'pattern'}});}}});
+  mountCelShadingPanel({host:inspectorScroll,bridge,getSelection:()=>get().editor.selection});
+  mountCreativeStagesPanel({host:inspectorScroll,workbench:documentWorkbench,bridge,notify,
+    composeGrid:(grid,creative,snapshot)=>composeCreativeGrid(grid,creative,{palette:[...paletteColors(),...(snapshot.paletteState?.colors||[])],usedColors:snapshot.patternState.stats,locked:(x,y)=>snapshot.patternState.templateLockedMask?.[y]?.[x]===true,revision:gridRevision})});
+  const schemesHost=document.createElement('div');left.append(schemesHost);
+  const workspaceSchemes=createWorkspaceSchemes({store:window.libmsStore,workbench:documentWorkbench,
+    beforeParametersChange:async({active})=>{
+      if(documentTransition||documentWorkbench.isBusy())throw new Error('作品正在切换，请稍后重试');
+      if(!active)return;
+      documentTransition=true;
+      endDrag(true);cropController.end(true);clearDwell();touchPoints.clear();gesturePair=null;touchAction=false;creativeOpening=null;
+      clearTimeout(autoGenTimer);autoGenQueued=false;
+      clearTimeout(liveSizeTimer);clearTimeout(liveGenerationSizeTimer);clearTimeout(reductionTimer);
+      pendingLiveSize=null;pendingGenerationSize=null;sizeDragStart=null;sizePointerDragging=false;
+      sizeDragPreview.hide();sizeSourceRevision+=1;
+      try{await bridge.prepareDocumentSwitch();}finally{documentTransition=false;}
+    },
+  });
+  mountWorkspaceSchemesPanel({host:schemesHost,schemes:workspaceSchemes,workbench:documentWorkbench,
+    subscribe:listener=>window.libmsStore.subscribe('documentState',listener),notify,confirm:askConfirmation,
+    onGenerateCurrent:async()=>{
+      if(documentTransition||documentWorkbench.isBusy()||get().status.generating)throw new Error('当前作品正在处理，请稍后重试');
+      const {activeId:active,epoch}=documentWorkbench.getState();
+      const result=await generation.generate({overwriteApproved:true,saveGallery:false});
+      if(result&&documentWorkbench.getState().activeId===active&&documentWorkbench.getState().epoch===epoch){
+        const registry=window.libmsStore.get('documentState','workspaceDocuments');
+        window.libmsStore.patchState('documentState',{workspaceDocuments:{...registry,entries:{...registry.entries,[active]:{...registry.entries[active],needsGeneration:false}}}});
+        workspaceAutosave.schedule();
+      }
+    },
+    onParametersApplied:async()=>{
+      clearTimeout(autoGenTimer);autoGenQueued=false;
+      await bridge.syncDocumentControls();
+      generationPanel.setState({...get().generation,maxColors:get().palette.maxColors,sampling:({'edge-aware':'edge','linear-mean':'mean'})[get().generation.sampling]||get().generation.sampling,strategy:null},false);
+      workspaceAutosave.schedule();
+    },
+  });
+  const optimizationHost=document.createElement('div');inspectorScroll.append(optimizationHost);
+  const backgroundOptimization=mountBackgroundOptimizationWorkspace({host:optimizationHost,interactionRoot:wrap,
+    bridge,store,namespaceStore:window.libmsStore,editor:editorService,schemes:workspaceSchemes,
+    getRevision:()=>gridRevision,notify});
   store.subscribe(paint);
   store.subscribe((state,patch={})=>{
     if(patch.editor&&(Object.hasOwn(patch.editor,"tool")||
@@ -4830,18 +5893,33 @@ const features=[['生成尺寸','generation','ws-size-controls'],['生成去纯�
       .then((payload) => { applyLoadedProject(payload); $("#ws-export-message").textContent = "已载入固定 104×104 编辑器 QA 工程"; })
       .catch((error) => { $("#ws-export-message").textContent = error.message; });
   }
+  compactWorkspaceChrome({top,paletteSummary,palettePickerSection,projectInfo,projectPanel,brandSelector:$('#ws-brand-selector'),availableButton:$('#ws-available-open')});
+  const compactInspectorLayout=compactInspector(right);
+  const sectionDisclosures=[paletteSummary,right,left].map((root,index)=>attachSectionDisclosures(root,{
+    keyPrefix:`libms.workspace.sections.${index}.`,
+    onToggle:({section,expanded})=>{if(expanded&&section.dataset.wsStep==='1')store.setState({ui:{activePanel:'source'}});},
+  }));
   delete grid.dataset.workspaceMounting;
+  const sliderControls=mountSliderControls(document.body);
+  const dashedFrames=mountDashedFrames(document.body);
   grid.dataset.workspaceReady = "true";
   return {
     mounted: true,
     reused: false,
+    disposeSections:()=>{sourcePickCandidates.destroy();originalPickRequest++;referencePickRequest++;dashedFrames.destroy();sliderControls.destroy();sectionDisclosures.forEach(disclosure=>disclosure.destroy());compactInspectorLayout.destroy();generationShortcuts.destroy();sourcePreprocessToolbar.destroy();fixedRamp.destroy();},
+    disposeComparison:()=>{localAIBackground.dispose();gridRestoreController?.abort();multipleDetectionController?.abort();backgroundOptimization.dispose();unsubscribeSplitComparison();splitComparison.destroy();},
     openProjectFile: async (file) => {
       if (!file) return false;
+      try {
+      const documentKey=bridge.getWorkbenchDocumentKey?.();
+      pixlerNote='';
       const isPixler = await isPixlerFile(file);
       const payload = isPixler ? await loadPixlerProject(file) : await file.text();
-      applyLoadedProject(payload);
+      if(documentKey!==bridge.getWorkbenchDocumentKey?.())return false;
+      await documentWorkbench.openProject(()=>applyLoadedProject(payload,file.name));
       if (pixlerNote) $("#ws-export-message").textContent = pixlerNote;
       return true;
+      } catch(error) { notify(`工程导入失败：${error.message}`);throw error; }
     },
   };
 }

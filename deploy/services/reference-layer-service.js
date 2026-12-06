@@ -13,3 +13,15 @@ export function referenceLayout(imageWidth,imageHeight,box,{fit="contain",offset
 }
 
 export function moveReference(reference,dxScreen,dyScreen,cellSize){return {...reference,offsetX:(Number(reference.offsetX)||0)+dxScreen/cellSize,offsetY:(Number(reference.offsetY)||0)+dyScreen/cellSize};}
+
+/** Snap like edges or centres in screen pixels; never changes scale or aspect. */
+export function snapReference(reference,layout,box,threshold=8){
+  if(!layout||!box||!(box.cell>0)||!Number.isFinite(threshold)||threshold<0)return reference;
+  const delta=(start,size,targetStart,targetSize)=>{
+    const choices=[targetStart-start,targetStart+targetSize/2-start-size/2,targetStart+targetSize-start-size];
+    const nearest=choices.reduce((a,b)=>Math.abs(b)<Math.abs(a)?b:a);
+    return Math.abs(nearest)<=threshold?nearest:0;
+  };
+  return {...reference,offsetX:(Number(reference.offsetX)||0)+delta(layout.x,layout.width,box.x,box.width)/box.cell,
+    offsetY:(Number(reference.offsetY)||0)+delta(layout.y,layout.height,box.y,box.height)/box.cell};
+}

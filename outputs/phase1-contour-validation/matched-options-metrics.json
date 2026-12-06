@@ -1,0 +1,43 @@
+{
+  "213-direct-baseline": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.561,
+      "oneCellToleranceRecall": 0.856,
+      "singleCellWidthFraction": 0.882,
+      "widths": {
+        "1": 105,
+        "2": 14
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.644,
+      "oneCellToleranceRecall": 0.911,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 41
+      }
+    }
+  },
+  "213-contour": {
+    "chin": {
+      "referenceCells": 139,
+      "exactDarkRecall": 0.683,
+      "oneCellToleranceRecall": 0.95,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 132
+      }
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "exactDarkRecall": 0.733,
+      "oneCellToleranceRecall": 0.956,
+      "singleCellWidthFraction": 1.0,
+      "widths": {
+        "1": 43
+      }
+    }
+  }
+}

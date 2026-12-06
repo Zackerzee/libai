@@ -1,10 +1,14 @@
 import { getSrgbContext, readSrgbImageData } from './srgb-canvas.mjs?v=20261007-v3-srgb';
+import { adjustSampledRgba, hasSourceAdjustments } from './source-adjustment-math.mjs';
 export const defaultSourceTransform = () => ({
   coordinateSpace: 'oriented-normalized-v1',
   crop: null, cropRatio: "free", rotation: 0, flipX: false, flipY: false,
-  brightness: 0, contrast: 0, saturation: 0, sharpen: 0,
+  brightness: 0, contrast: 0, saturation: 0, hue: 0, gamma: 1, sharpen: 0,
   expand: { top: 0, bottom: 0, left: 0, right: 0 }, background: "#ffffff",
 });
+// 几何变换（旋转/翻转/裁剪）必须把**所有**色调键归位，否则「只转 90°」会把
+// 画面调整偷偷带进几何预览。gamma 的中性值是 1，写成 0 会让预览全黑。
+export const geometrySourceTransform = (transform = {}) => ({...transform, brightness:0, contrast:0, saturation:0, hue:0, gamma:1, sharpen:0});
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
 export function normalizeSourceCrop(crop, width, height) {
@@ -88,40 +92,13 @@ export function cropFromDrag(ax, ay, bx, by, width, height, ratio = "free") {
 // Always derive a new buffer from the unchanged input. Sharpen reads the
 // completed tonal pass, never partially updated or pre-adjustment neighbours.
 export function adjustSourcePixels(input, width, height, transform = {}) {
-  if (input.length !== width * height * 4) throw new RangeError('Invalid RGBA dimensions');
-  const pixels = new Uint8ClampedArray(input);
-  const brightness = clamp(transform.brightness,-100,100)*2.55, contrast = 1 + clamp(transform.contrast,-100,100)/100;
-  const saturation = 1 + clamp(transform.saturation,-100,100)/100, sharpen = clamp(transform.sharpen,0,100)/100;
-  if (!brightness && contrast === 1 && saturation === 1 && !sharpen) return pixels;
-  const w = width, h = height;
-  for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
-    const index=(y*w+x)*4; if (!pixels[index+3]) continue;
-    let rgb=[pixels[index],pixels[index+1],pixels[index+2]].map((v)=>(v-128)*contrast+128+brightness);
-    const gray=rgb[0]*.299+rgb[1]*.587+rgb[2]*.114;
-    rgb=rgb.map((v)=>gray+(v-gray)*saturation);
-    for(let c=0;c<3;c++)pixels[index+c]=clamp(Math.round(rgb[c]),0,255);
-  }
-  if (sharpen) {
-    const adjusted = new Uint8ClampedArray(pixels);
-    for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
-      const index=(y*w+x)*4;
-      if (!adjusted[index+3]) continue;
-      for (let channel=0;channel<3;channel++) {
-        let total=0,weight=0;
-        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const nx=x+dx,ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h)continue;
-          const neighbour=(ny*w+nx)*4, alpha=adjusted[neighbour+3]/255;
-          total+=adjusted[neighbour+channel]*alpha; weight+=alpha;
-        }
-        if (weight) pixels[index+channel]=clamp(Math.round(adjusted[index+channel]+(adjusted[index+channel]-total/weight)*sharpen*.8),0,255);
-      }
-    }
-  }
-  return pixels;
+  return new Uint8ClampedArray(adjustSampledRgba(input, width, height, transform));
 }
 
 function adjustPixels(canvas, transform) {
-  if (!transform.brightness && !transform.contrast && !transform.saturation && !transform.sharpen) return;
+  // 判据必须和引擎共用同一个函数：手抄条件时漏掉 hue/gamma，就会出现
+  // 「滑杆拉得动、预览不动」——而生成侧却是对的，查起来非常费时。
+  if (!hasSourceAdjustments(transform)) return;
   const {context:ctx}=getSrgbContext(canvas,{willReadFrequently:true});
   const image=readSrgbImageData(ctx,0,0,canvas.width,canvas.height).imageData;
   image.data.set(adjustSourcePixels(image.data,canvas.width,canvas.height,transform));
@@ -145,9 +122,11 @@ function orientedCanvas(image,t,maxSide){
   ctx.drawImage(image,-sw/2,-sh/2,sw,sh);
   return remember(cache,key,cv,2);
 }
-export function renderSourceOrientation(image,transform=defaultSourceTransform(),maxSide=2400){
+export function renderSourceOrientation(image,transform=defaultSourceTransform(),maxSide=2400,{adjustments=false}={}){
   const t=canonicalizeSourceTransform(transform,image.naturalWidth||image.width,image.naturalHeight||image.height);
-  return copyCanvas(orientedCanvas(image,t,maxSide));
+  const result=copyCanvas(orientedCanvas(image,t,maxSide));
+  if(adjustments)adjustPixels(result,t);
+  return result;
 }
 export function renderSourceTransform(image, transform = defaultSourceTransform(), maxSide = 2400) {
   const iw=image.naturalWidth||image.width,ih=image.naturalHeight||image.height;
@@ -180,4 +159,7 @@ export function renderSourceTransform(image, transform = defaultSourceTransform(
   out.drawImage(rotated,left,top);remember(cache,key,result,4);return copyCanvas(result);
 }
 
-export const hasSourceTransform = (transform) => Boolean(transform.crop || transform.rotation || transform.flipX || transform.flipY || transform.brightness || transform.contrast || transform.saturation || transform.sharpen || Object.values(transform.expand || {}).some(Boolean) || (transform.background && transform.background !== "#ffffff"));
+// 色调部分交给 hasSourceAdjustments 判：手抄「四个键 ||」的写法在加色相/Gamma 时
+// 必然漏掉，而漏掉的后果是「只拉色相」时 processedSourceDataUrl 仍指向原图 ——
+// 预览与生成各说各话。
+export const hasSourceTransform = (transform = {}) => Boolean(transform.crop || transform.rotation || transform.flipX || transform.flipY || hasSourceAdjustments(transform) || Object.values(transform.expand || {}).some(Boolean) || (transform.background && transform.background !== "#ffffff"));

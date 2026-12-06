@@ -36,7 +36,7 @@ export const PINDOU_DEFAULTS = Object.freeze( {
     algo: ['kmeans', 'mediancut', 'direct'],
     dither: ['none', 'fs', 'ordered']
   };
-export const PINDOU_RANGES = Object.freeze({gridW:[1,1000],gridH:[1,1000],mosaic:[1,10],blur:[0,5],sharpen:[0,100],colors:[2,64],ditherAmt:[0,100],texture:[0,300],brightness:[-100,100],contrast:[-100,100],saturation:[-100,100],gamma:[50,200],bgTol:[0,100],alphaTh:[0,255]});
+export const PINDOU_RANGES = Object.freeze({gridW:[1,5000],gridH:[1,5000],mosaic:[1,10],blur:[0,5],sharpen:[0,100],colors:[2,64],ditherAmt:[0,100],texture:[0,300],brightness:[-100,100],contrast:[-100,100],saturation:[-100,100],gamma:[50,200],bgTol:[0,100],alphaTh:[0,255]});
 export function normalizePindouConfig(input = {}) {
  const out = {...PINDOU_DEFAULTS, ...input};
  for(const [key,[lo,hi]] of Object.entries(PINDOU_RANGES)){const v=parseFloat(out[key]);out[key]=Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):PINDOU_DEFAULTS[key];}
@@ -60,6 +60,7 @@ export function resolvePindouAspect(config, sourceWidth, sourceHeight) {
  const sideways=out.rotate===90||out.rotate===270;
  const ratio=(sideways?sourceHeight/sourceWidth:sourceWidth/sourceHeight)*(out.crop?out.crop.w/out.crop.h:1);
  let width=out.gridW,height=Math.max(1,Math.round(width/ratio));
- if(height>1000){height=1000;width=Math.max(1,Math.round(height*ratio));}
+ if(height>5000)throw new RangeError('按原图比例计算的高度超过 5000 格');
+ if(width*height>25_000_000)throw new RangeError('总格数最多 2500 万');
  return normalizePindouConfig({...out,gridW:width,gridH:height});
 }

@@ -1,6 +1,7 @@
+import {selectionMaskHas} from '../services/selection-mask.mjs';
 import { parseTemplateJson, createTemplateFromGrid, overlayTemplate } from '../services/template-service.mjs';
-import { createTemplateLibrary } from '../services/template-library.mjs';
-import { createTemplateCommand } from '../services/template-command.mjs';
+import { createTemplateLibrary } from '../services/template-library.mjs?v=20261111-large-grid-1';
+import { createTemplateCommand } from '../services/template-command.mjs?v=20261111-large-grid-1';
 
 // Dialog state is disposable preview data, never another editable document/grid.
 export function attachTemplatePanel({ host, bridge, editorService, getState, notify }) {
@@ -96,7 +97,7 @@ export function attachTemplatePanel({ host, bridge, editorService, getState, not
     const capture = () => {
       captured = createTemplateFromGrid({ ...current, name: name.value.trim(), selection, lockedMask: current.templateLockedMask, scope: scope.value,
         ...(blank ? { grid: current.grid.map(row => row.map(() => null)) } : {}) });
-      previews.replaceChildren(draw(captured.grid, `${captured.width} × ${captured.height} · ${captured.paletteKey}`));
+      previews.replaceChildren(draw(captured.grid, `${captured.width} × ${captured.height}，${captured.paletteKey}`));
     };
     scope.onchange = capture;
     dialog.append(field('母版名称', name), field('保存范围', scope), previews,
@@ -148,7 +149,7 @@ export function attachTemplatePanel({ host, bridge, editorService, getState, not
     for (const item of records) {
       const row = el('section', '', { className: 'ws-template-row' });
       const thumbnail = el('figure', '');
-      thumbnail.append(el('figcaption', `${item.name} · ${item.template.width} × ${item.template.height} · ${item.template.paletteKey}`));
+      thumbnail.append(el('figcaption', `${item.name}，${item.template.width} × ${item.template.height}，${item.template.paletteKey}`));
       if (item.thumbnail) thumbnail.append(el('img', '', { src: item.thumbnail, alt: `${item.name}母版预览` }));
       else thumbnail.append(draw(item.template.grid, '').querySelector('canvas'));
       row.append(thumbnail);
@@ -167,7 +168,7 @@ export function attachTemplatePanel({ host, bridge, editorService, getState, not
     const selection = getState().editor.selection;
     if (locked && !selection) throw new Error('请先框选要锁定的母版区域，或使用「应用后锁定」');
     const mask = before.grid.map((row, y) => row.map((cell, x) => {
-      const inside = selection && x >= selection.x0 && x <= selection.x1 && y >= selection.y0 && y <= selection.y1 && (!selection.mask || selection.mask.has(`${x},${y}`));
+      const inside = selection && x >= selection.x0 && x <= selection.x1 && y >= selection.y0 && y <= selection.y1 && (!selection.mask || selectionMaskHas(selection.mask,x,y));
       return locked ? Boolean(before.templateLockedMask?.[y]?.[x] || (cell && inside)) : Boolean(before.templateLockedMask?.[y]?.[x] && selection && !inside);
     }));
     transact(before, { ...before, templateLockedMask: mask }, locked ? '锁定母版区域' : '解除母版锁定'); notify(locked ? '区域已锁定，可撤销' : '锁定已解除，可撤销');

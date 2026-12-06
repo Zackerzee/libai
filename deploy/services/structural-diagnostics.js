@@ -98,6 +98,7 @@ export function detectEdgeContamination(grid, componentIndex = buildColorCompone
 }
 
 export function buildStructuralDiagnostics(grid, palette = [], options = {}) {
+  if(grid.length*(grid[0]?.length||0)>1_000_000)return {components:null,isolated:[],tiny:[],edge:[],deferred:true,reason:'超大图暂不自动扫描整图结构'};
   const components = buildColorComponents(grid,{connectivity:options.connectivity || 4});
   return { components, isolated:detectIsolatedPixels(grid,components,options.isolated), tiny:detectTinyRegions(grid,components,{maxSize:options.tinyMaxSize ?? 3}), edge:detectEdgeContamination(grid,components,palette,options.edge) };
 }

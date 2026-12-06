@@ -25,6 +25,7 @@
  */
 
 import { createBeanFit } from "./bean-fit.mjs";
+export { STRUCTURE_CANDIDATES, STRUCTURE_RECOMMENDATION_WHITELIST } from './structure-candidates.mjs';
 import { createDualMode } from "./dual-mode.mjs";
 import { createNeutralProtection } from "./neutral-protection.mjs";
 import { createSpatialRefine } from "./spatial-refine.mjs";

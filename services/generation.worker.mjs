@@ -1,3 +1,4 @@
+import {generateLargeRaster} from './large-raster-generation.mjs';
 /**
  * Generation Worker — 真实 Web Worker（Stage B3 §26）
  *
@@ -20,7 +21,19 @@
  */
 
 import { executeGenerationJob } from "./generation-job.mjs?v=20261014-fusion-production-1";
-import { encodeGenerationResult } from "./generation-result-codec.mjs";
+import { encodeGenerationResult } from "./generation-result-codec.mjs?v=20261111-large-grid-1";
+import { initializePixelArtFixerWasm } from '../smart-preprocessing/pixel-art-fixer-wasm.mjs';
+import { analyzeLocalFusionEvidence } from './local-fusion-routing.mjs';
+import { selectLocalFusionStrategy, boundAutomaticFusionStrategy } from './local-fusion-engine.mjs';
+
+let latestGeneration = 0;
+function needsFullFixer(request) {
+  if (request?.overrides?.localFusionEnabled !== true) return false;
+  const sampler = request.overrides.localFusionSampler ?? 'auto';
+  if (sampler !== 'auto') return sampler === 'fusion-pixel-art-fixer';
+  const strategy = selectLocalFusionStrategy(analyzeLocalFusionEvidence(request.image), sampler);
+  return boundAutomaticFusionStrategy(strategy, request.image).sampler === 'fusion-pixel-art-fixer';
+}
 
 const post = (payload, transfer = []) => {
   try {
@@ -32,13 +45,30 @@ const post = (payload, transfer = []) => {
   }
 };
 
-self.onmessage = (event) => {
+self.onmessage = async (event) => {
   const message = event.data || {};
   if (message.type !== "generate") return;
   const request = message.request;
   const requestId = request?.requestId == null ? null : Number(request.requestId);
+  const generation = ++latestGeneration;
 
   try {
+    if (request?.size?.width * request?.size?.height > 1_000_000) {
+      const envelope = generateLargeRaster({image:request.image,width:request.size.width,height:request.size.height,palette:request.palette,maxColors:request.maxColors,requestId,alphaThreshold:request.overrides?.alphaThreshold??8,sourceAdjustments:request.overrides?.sourceAdjustments||{}}, {
+        blockRows:request.overrides?.largeBlockRows||64,
+        onPhase:progress=>post({type:'progress',requestId,phase:progress.phase==='palette'?'analyze':'matching',progress}),
+      });
+      if(request.overrides?.flatRegionFusion===true) {
+        envelope.diagnostics.localFusion={flatRegionFusion:{enabled:false,reason:'bounded-experiment-size-limit'}};
+      }
+      post({type:'result',requestId,envelope},[envelope.indices.buffer]);return;
+    }
+    // Detection itself remains at the actual post-crop sampler call, on this
+    // worker. No WASM initialization or native repair is moved to the UI thread.
+    if (needsFullFixer(request)) {
+      try { await initializePixelArtFixerWasm(); } catch { /* sampler reports explicit legacy fallback */ }
+      if (generation !== latestGeneration) return;
+    }
     const envelope = executeGenerationJob(request, {
       onPhase: (phase) => post({ type: "progress", requestId, phase }),
     });

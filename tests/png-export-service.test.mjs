@@ -27,7 +27,7 @@ test('PNG UI and independent renderer contain no preview scaling or viewport inp
   const renderer=readFileSync(new URL('../services/png-pattern-export-renderer.js',import.meta.url),'utf8');
   assert.doesNotMatch(renderer,/\.drawImage\(|\.scale\(|\.transform\(|devicePixelRatio|viewport|canvas\.style/);
   const workspace=readFileSync(new URL('../ui/workspace.js',import.meta.url),'utf8');
-  assert.match(workspace,/value="hd" selected>高清 · 48px\/格/);
-  assert.match(workspace,/value="standard">标准 · 24px\/格/);
-  assert.match(workspace,/value="ultra">超高清 · 64px\/格/);
+  assert.match(workspace,/value="hd" selected>高清，48px\/格/);
+  assert.match(workspace,/value="standard">标准，24px\/格/);
+  assert.match(workspace,/value="ultra">超高清，64px\/格/);
 });

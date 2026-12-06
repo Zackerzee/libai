@@ -1,3 +1,4 @@
+import {createCompactGrid} from './compact-grid.mjs';
 /**
  * Generation result codec — 紧凑结果契约（Stage B3 §28）
  *
@@ -97,9 +98,9 @@ export function decodeGenerationResult(compact = {}) {
   const height = Number(compact.height) || 0;
   const palette = Array.isArray(compact.palette) ? compact.palette : [];
   const indices = compact.indices;
-  const grid = [];
+  const grid = width * height > 1_000_000 ? createCompactGrid({width,height,palette,indices,copy:false}) : [];
 
-  for (let y = 0; y < height; y += 1) {
+  for (let y = 0; width * height <= 1_000_000 && y < height; y += 1) {
     const row = new Array(width);
     for (let x = 0; x < width; x += 1) {
       const index = indices ? Number(indices[y * width + x]) : GENERATION_NULL_INDEX;

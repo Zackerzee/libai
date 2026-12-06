@@ -13,6 +13,6 @@ export function textColorTargetPatch(layer, target, color, palette) {
     stops[target.index]={paletteId:id,code:color.code,hex};
     return {gradientStops:stops};
   }
-  if (!['shadow','backplate','border','glow'].includes(target.role)) throw new Error('未知的文字选色项目');
+  if (!['outer','outline','shadow','backplate','border','glow'].includes(target.role)) throw new Error('未知的文字选色项目');
   return {[`${target.role}Hex`]:hex,[`${target.role}PaletteId`]:id};
 }

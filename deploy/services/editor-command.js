@@ -1,3 +1,5 @@
+import {encodeCompactValue,compactValueByteLength} from './compact-value-codec.mjs';
+import {isCompactGrid} from './compact-grid.mjs';
 const cloneColor = (color) => color
   ? { ...color, rgb: Array.isArray(color.rgb) ? [...color.rgb] : color.rgb }
   : null;
@@ -21,18 +23,22 @@ export function createEditorCommand({
   execute,
   undo,
   redo = execute,
+  historyData = null,
 }) {
   if (!kind || !type || !label) throw new Error("编辑命令缺少元数据");
   if (typeof execute !== "function" || typeof undo !== "function" || typeof redo !== "function") {
     throw new Error("编辑命令必须实现 execute / undo / redo");
   }
   const metadata = freezeMetadata({ kind, type, label, affectedCells, width, height });
+  const retainedBytes=historyData&&(isCompactGrid(historyData.before?.grid)||isCompactGrid(historyData.after?.grid)||historyData.kind==='composite')?compactValueByteLength(historyData):0;
   return Object.freeze({
     ...metadata,
     metadata,
+    ...(retainedBytes?{historyBytes:retainedBytes}:{}),
     execute,
     undo,
     redo,
+    serialize: historyData ? () => encodeCompactValue({version:1,metadata,data:historyData}) : null,
   });
 }
 
@@ -55,6 +61,7 @@ export function createCellCommand(bridge, { type, label, changes, width, height 
     affectedCells: snapshot.length,
     width,
     height,
+    historyData: {kind:'cells',changes:snapshot,width,height},
     execute: () => apply("after"),
     undo: () => apply("before"),
     redo: () => apply("after"),
@@ -70,6 +77,7 @@ export function createStructureCommand(bridge, { type, label, before, after }) {
     label,
     width: after.width,
     height: after.height,
+    historyData: {kind:'structure',before,after},
     execute: () => replace(after),
     undo: () => replace(before),
     redo: () => replace(after),

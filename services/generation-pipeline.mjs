@@ -118,7 +118,7 @@ export function runGenerationPipeline({ image, mode = "auto", size, palette, max
   // `labCandidate` 必须**从 overrides 里摘掉**再往下走。`toEngineOptions` 只挑
   // 声明过的字段，理论上会丢掉它；但「理论上会丢掉」正是那种会在某次重构后
   // 变成「悄悄漏进引擎选项」的东西 —— 显式摘掉，让它是**结构上不可能**。
-  const { labCandidate, localFusionSampler, ...engineOverrides } = (overrides && typeof overrides === "object") ? overrides : {};
+  const { labCandidate, localFusionSampler, sourceAdjustments, ...engineOverrides } = (overrides && typeof overrides === "object") ? overrides : {};
   // 阶段 3：背景处理三模式 → 引擎选项。**翻译必须发生在 profile 合并之前**：
   // 模式档案里 beginner 的 autoBackground 是 true，而用户的背景模式选择
   // （如 transparent）必须能盖过它 —— normalizeModeOverrides 正是靠
@@ -156,6 +156,14 @@ export function runGenerationPipeline({ image, mode = "auto", size, palette, max
     : null);
   // onPhase 单独传，**不放进 profile** —— 它是函数，配置要能结构化克隆。
   const options = toEngineOptions(profile, { maxColors, onPhase });
+  if (sourceAdjustments && typeof sourceAdjustments === 'object') {
+    // 白名单必须显式列键：这里多透传一个引擎不认识的键不会报错，只会静默无效；
+    // 少列一个则是「滑杆拉得动、图纸不动」。hue / gamma 是 2026-10-19 与上游
+    // 「调整」分区对齐时加的（gamma 缺省 1，其余 0）。
+    options.sourceAdjustments = Object.fromEntries(
+      ['brightness', 'contrast', 'saturation', 'hue', 'gamma', 'sharpen'].map(key => [key, sourceAdjustments[key]]),
+    );
+  }
   if (inspect === true) options.inspector = true;
   if (selectedSampler === "perceptual-v3" || isLocalFusionSampler(selectedSampler)) options.experimentalSampler = selectedSampler;
   const result = generateV2({ source: image, width: size.width, height: size.height, palette, options, lab: activeLab });

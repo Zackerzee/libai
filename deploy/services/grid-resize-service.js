@@ -1,4 +1,6 @@
-import { createStructureCommand } from "./editor-command.js";
+import {selectionMaskRows,createSelectionMaskFromRows,isBitmapSelectionMask,selectionRowsView,selectionMaskBounds} from './selection-mask.mjs';
+import {isCompactGrid,cloneCompactGrid,compactGridFromRows,compactGridData,createCompactGrid} from './compact-grid.mjs';
+import { createStructureCommand } from "./editor-command.js?v=20261111-large-grid-1";
 
 export const RESIZE_ANCHORS = Object.freeze([
   "top-left", "top", "top-right",
@@ -16,16 +18,31 @@ const cloneCell = (cell) => cell
   ? { ...cell, rgb: Array.isArray(cell.rgb) ? [...cell.rgb] : cell.rgb }
   : null;
 
-export const cloneGridSnapshot = ({ grid, width, height }) => ({
+export const cloneGridSnapshot = ({ grid, width, height }) => {
+  checkCellBudget(width, height);
+  return ({
   width,
   height,
-  grid: Array.from({ length: height }, (_, y) =>
+  grid: isCompactGrid(grid)?cloneCompactGrid(grid):Array.from({ length: height }, (_, y) =>
     Array.from({ length: width }, (_, x) => cloneCell(grid[y]?.[x] ?? null))),
-});
+  });
+};
+
+
+function compactGeometry(grid,width,height,map){
+  const source=isCompactGrid(grid)?grid:compactGridFromRows(grid),data=compactGridData(source),indices=new Int32Array(width*height).fill(-1);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const at=map(x,y,data.width,data.height);if(at>=0)indices[y*width+x]=data.indices[at];}
+  return createCompactGrid({width,height,indices,palette:data.palette,copy:false});
+}
+
+function checkCellBudget(width, height) {
+  if (width * height > 25_000_000) throw new RangeError('图纸最多支持 25,000,000 格，请减小尺寸');
+}
 
 function dimension(value, name) {
   const rounded = Math.round(Number(value));
   if (!Number.isFinite(rounded) || rounded < 1) throw new RangeError(`${name} 必须是大于 0 的整数`);
+  if (rounded > 5000) throw new RangeError(`${name} 最多支持 5000 格`);
   return rounded;
 }
 
@@ -57,11 +74,13 @@ export function resizeCropInsets(width, height, targetWidth, targetHeight, { anc
  */
 export function resizeCanvasGrid(grid, targetWidth, targetHeight, { anchor = "center" } = {}) {
   const width = dimension(targetWidth, "width"), height = dimension(targetHeight, "height");
+  checkCellBudget(width, height);
   const factors = anchorFactors[anchor];
   if (!factors) throw new RangeError(`未知画板锚点：${anchor}`);
   const old = sourceSize(grid);
   const offsetX = anchorOffset(old.width, width, factors[0]);
   const offsetY = anchorOffset(old.height, height, factors[1]);
+  if(old.width&&old.height&&(isCompactGrid(grid)||width*height>1_000_000))return compactGeometry(grid,width,height,(x,y,sw,sh)=>{x-=offsetX;y-=offsetY;return x>=0&&y>=0&&x<sw&&y<sh?y*sw+x:-1;});
   return Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => {
     const sourceX = x - offsetX, sourceY = y - offsetY;
     return cloneCell(grid[sourceY]?.[sourceX] ?? null);
@@ -74,8 +93,10 @@ export function resizeCanvasGrid(grid, targetWidth, targetHeight, { anchor = "ce
  */
 export function scalePatternNearest(grid, targetWidth, targetHeight) {
   const width = dimension(targetWidth, "width"), height = dimension(targetHeight, "height");
+  checkCellBudget(width, height);
   const old = sourceSize(grid);
-  if (!old.width || !old.height) return Array.from({ length: height }, () => Array(width).fill(null));
+  if (!old.width || !old.height) return width*height>1_000_000?createCompactGrid({width,height}):Array.from({ length: height }, () => Array(width).fill(null));
+  if(isCompactGrid(grid)||width*height>1_000_000)return compactGeometry(grid,width,height,(x,y,sw,sh)=>Math.min(sh-1,Math.floor((y+.5)*sh/height))*sw+Math.min(sw-1,Math.floor((x+.5)*sw/width)));
   return Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => {
     const sourceX = Math.min(old.width - 1, Math.floor(((x + 0.5) * old.width) / width));
     const sourceY = Math.min(old.height - 1, Math.floor(((y + 0.5) * old.height) / height));
@@ -95,18 +116,32 @@ export function clampSelectionToBounds(selection, width, height) {
     x1: Math.min(width - 1, x1), y1: Math.min(height - 1, y1),
   };
   if (!selection.mask) return bounds;
-  const mask = new Set([...selection.mask].filter((entry) => {
-    const [x, y] = String(entry).split(",").map(Number);
-    return x >= 0 && y >= 0 && x < width && y < height;
-  }));
-  if (!mask.size) return null;
-  const cells = [...mask].map((entry) => entry.split(",").map(Number));
-  return {
-    ...bounds,
-    x0: Math.min(...cells.map(([x]) => x)), y0: Math.min(...cells.map(([, y]) => y)),
-    x1: Math.max(...cells.map(([x]) => x)), y1: Math.max(...cells.map(([, y]) => y)),
-    mask,
+  if(isBitmapSelectionMask(selection.mask)){
+    const source=selectionMaskRows(selection.mask),ys=Array.from({length:height},(_,y)=>y);
+    const rows=selectionRowsView(ys,y=>(source.get(y)||[]).map(([a,b])=>[Math.max(0,a),Math.min(width-1,b)]).filter(([a,b])=>a<=b));
+    const mask=createSelectionMaskFromRows(rows,{compactThreshold:0});
+    return mask.size?{...bounds,...selectionMaskBounds(mask),mask}:null;
+  }
+  const compactRows=selectionMaskRows(selection.mask);
+  const clippedRows=new Map(),clippedSet=compactRows?null:new Set();
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  const include=(x,y,end=x)=>{
+    if(y<0||y>=height)return;
+    x=Math.max(0,x);end=Math.min(width-1,end);if(x>end)return;
+    if(compactRows){
+      if(!clippedRows.has(y))clippedRows.set(y,[]);
+      clippedRows.get(y).push([x,end]);
+    }
+    minX=Math.min(minX,x);maxX=Math.max(maxX,end);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
   };
+  if(compactRows)for(const [y,runs] of compactRows)for(const [start,end] of runs)include(start,y,end);
+  else for(const entry of selection.mask){
+    const [x,y]=String(entry).split(',').map(Number);
+    if(Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&y>=0&&x<width&&y<height){clippedSet.add(entry);include(x,y);}
+  }
+  if(minX===Infinity)return null;
+  const mask=compactRows?createSelectionMaskFromRows(clippedRows,{compactThreshold:0}):clippedSet;
+  return {...bounds,x0:minX,y0:minY,x1:maxX,y1:maxY,mask};
 }
 
 /**
@@ -125,6 +160,7 @@ export function createGridResizeCommand(bridge, {
 } = {}) {
   if (!Array.isArray(grid) || width < 1 || height < 1) throw new TypeError("Resize 需要有效 canonical grid");
   const nextWidth = dimension(targetWidth, "targetWidth"), nextHeight = dimension(targetHeight, "targetHeight");
+  checkCellBudget(nextWidth, nextHeight);
   if (!['canvas', 'pattern'].includes(mode)) throw new RangeError(`未知 Resize 模式：${mode}`);
   const before = cloneGridSnapshot({ grid, width, height });
   const resized = mode === "pattern"
@@ -152,8 +188,9 @@ export function createGridResizeCommand(bridge, {
 export function blankBorderInsets(grid) {
   if (!Array.isArray(grid) || !grid.length || !grid[0]?.length) return { top: 0, right: 0, bottom: 0, left: 0 };
   const width = grid[0].length, height = grid.length;
-  const rowBlank = (y) => { for (let x = 0; x < width; x++) if (grid[y][x] != null) return false; return true; };
-  const colBlank = (x) => { for (let y = 0; y < height; y++) if (grid[y][x] != null) return false; return true; };
+  const compact=compactGridData(grid),occupied=(x,y)=>compact?compact.indices[y*width+x]>=0:grid[y][x]!=null;
+  const rowBlank = (y) => { for (let x = 0; x < width; x++) if (occupied(x,y)) return false; return true; };
+  const colBlank = (x) => { for (let y = 0; y < height; y++) if (occupied(x,y)) return false; return true; };
   const insets = { top: 0, right: 0, bottom: 0, left: 0 };
   while (insets.top < height && rowBlank(insets.top)) insets.top++;
   while (insets.bottom < height - insets.top && rowBlank(height - 1 - insets.bottom)) insets.bottom++;
@@ -185,7 +222,7 @@ export function trimBlankBorders(grid, margin = 0) {
   const x1 = cx1 + Math.min(m, insets.right), y1 = cy1 + Math.min(m, insets.bottom);
   const nextWidth = x1 - x0, nextHeight = y1 - y0;
   if (nextWidth >= width && nextHeight >= height) return null;
-  const next = Array.from({ length: nextHeight }, (_, y) =>
+  const next = isCompactGrid(grid)?compactGeometry(grid,nextWidth,nextHeight,(x,y,sw)=>(y+y0)*sw+x+x0):Array.from({ length: nextHeight }, (_, y) =>
     Array.from({ length: nextWidth }, (_, x) => cloneCell(grid[y0 + y]?.[x0 + x] ?? null)));
   return { grid: next, width: nextWidth, height: nextHeight, insets, contentBox: { x0: cx0, y0: cy0, x1: cx1, y1: cy1 } };
 }

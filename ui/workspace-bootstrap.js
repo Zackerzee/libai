@@ -1,4 +1,4 @@
-import { mountWorkspace } from "./workspace.js?v=20261016-crop-ux-align-1";
+import { mountWorkspace } from "./workspace.js?v=20261202-reference-brush";
 import { markLegacyUi } from "./legacy-ui-policy.js?v=20260928-v3";
 
 const ERROR_ID = "workspace-bootstrap-error";

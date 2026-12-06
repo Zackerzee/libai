@@ -256,6 +256,8 @@ rotT    :SV(K('M5.99 9.81A6.4 6.4 0 0 1 18.01 9.81',2.4),
             F('M19.38 13.57 20.27 8.99 15.75 10.63Z')),
 
 /* ---- 通用控件 ---- */
+panelRight:SV(`<rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>`,K('M15 4v16',1.8),R(16.5,6,2.5,12,.5,.22)),
+panelLeft:SV(`<rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>`,K('M9 4v16',1.8),R(5,6,2.5,12,.5,.22)),
 close   :SV(K('M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8',2.5)),
 chevD   :SV(K('M6.5 9.5 12 15 17.5 9.5',2.5)),
 chevU   :SV(K('M6.5 14.5 12 9 17.5 14.5',2.5)),

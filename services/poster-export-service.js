@@ -1,4 +1,5 @@
-import { usageFromGrid } from "./pattern-export-renderer.js";
+import {isCompactGrid,cloneCompactGrid,compactGridData} from './compact-grid.mjs';
+import { usageFromGrid } from "./pattern-export-renderer.js?v=20261111-large-grid-1";
 import { findExteriorBackground } from "./exterior-background-service.mjs";
 import { srgbToLinear } from "../smart-preprocessing/palette-engine.mjs";
 
@@ -54,8 +55,9 @@ export function defaultPosterConfig(){return{ratio:"3x4",background:"auto",solid
 // Poster-only copy: never erase beads in the editable project. Only an exact,
 // predominantly neutral white border is safe enough for automatic removal.
 export function preparePosterArtwork(grid,{removeBackground=false}={}) {
-  const copy=grid.map(row=>row.slice());
+  const copy=isCompactGrid(grid)?cloneCompactGrid(grid):grid.map(row=>row.slice());
   if(!removeBackground)return{grid:copy,status:"preserved"};
+  if(isCompactGrid(grid))throw new Error("超大图请先在画板选取局部区域处理背景，再导出海报");
   const exterior=findExteriorBackground(grid),occupied=grid.flat().filter(Boolean).length;
   if(!exterior)return{grid:copy,status:grid.some(row=>row.some(cell=>!cell))?"transparent":"ambiguous"};
   const rgb=exterior.color.rgb;
@@ -68,6 +70,8 @@ export function preparePosterArtwork(grid,{removeBackground=false}={}) {
 // white beads remain white. Never infer transparency from RGB or palette code.
 export function renderPosterArtworkCanvas(grid,{cellSize=12,createCanvas=()=>document.createElement("canvas")}={}) {
   const canvas=createCanvas();
+  const compact=compactGridData(grid);
+  if(compact){const scale=Math.min(1,2048/Math.max(compact.width,compact.height));canvas.width=Math.max(1,Math.round(compact.width*scale));canvas.height=Math.max(1,Math.round(compact.height*scale));const ctx=canvas.getContext('2d'),image=ctx.createImageData(canvas.width,canvas.height);for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){const at=Math.min(compact.height-1,Math.floor(y/scale))*compact.width+Math.min(compact.width-1,Math.floor(x/scale)),color=compact.palette[compact.indices[at]];if(color){const p=(y*canvas.width+x)*4;image.data.set(color.rgb,p);image.data[p+3]=255;}}ctx.putImageData(image,0,0);return canvas;}
   canvas.width=(grid[0]?.length||0)*cellSize;
   canvas.height=grid.length*cellSize;
   const ctx=canvas.getContext("2d");

@@ -2,7 +2,7 @@
  * Generation Size model — 长边格数（longEdge）+ 有效裁剪比例（ratio）→ width / height
  *
  * 唯一口径：
- *   longEdge  图纸**长边**的格数（10–500）
+ *   longEdge  图纸**长边**的格数（10–5000）
  *   ratio     height / width（与 app.js 的 sourceRatio() 同口径）
  *   派生      width / height 由这两项算出，调用方不得各自再算一遍
  *
@@ -19,7 +19,8 @@
  */
 
 export const GENERATION_LONG_EDGE_MIN = 10;
-export const GENERATION_LONG_EDGE_MAX = 500;
+export const GENERATION_LONG_EDGE_MAX = 5000;
+export const GENERATION_MAX_CELLS = 25_000_000;
 
 /** >300 起提示「大尺寸」，>400 起提示「超大尺寸」。两档都要用户显式点生成。 */
 export const GENERATION_SIZE_LARGE_MIN = 301;
@@ -43,7 +44,7 @@ export function normalizeRatio(ratio) {
   return value;
 }
 
-/** 长边格数取整并夹到 [10, 500]；非数字返回 null。 */
+/** 长边格数取整并夹到 [10, 5000]；非数字返回 null。 */
 export function clampLongEdge(value) {
   if (value == null || value === "") return null;
   const number = Math.round(Number(value));
@@ -68,11 +69,23 @@ export function deriveGenerationSize(longEdge, ratio) {
   const portrait = normalized >= 1;
   const width = portrait ? Math.round(edge / normalized) : edge;
   const height = portrait ? edge : Math.round(edge * normalized);
+  if (width * height > GENERATION_MAX_CELLS) throw new RangeError('图纸最多支持 25,000,000 格，请减小尺寸');
   return {
     longEdge: edge,
     width: clamp(width, GENERATION_LONG_EDGE_MIN, GENERATION_LONG_EDGE_MAX),
     height: clamp(height, GENERATION_LONG_EDGE_MIN, GENERATION_LONG_EDGE_MAX),
   };
+}
+
+/** 按用户指定宽度派生高度；超限时报错，不静默缩小宽度。 */
+export function deriveGenerationSizeFromWidth(width, ratio) {
+  const normalized = normalizeRatio(ratio);
+  if (width == null || width === '' || normalized == null) return null;
+  const w = Math.round(Number(width));
+  if (!Number.isFinite(w) || w < GENERATION_LONG_EDGE_MIN || w > GENERATION_LONG_EDGE_MAX) throw new RangeError('图纸宽度需要在 10–5000 格之间');
+  const h = Math.max(GENERATION_LONG_EDGE_MIN, Math.round(w * normalized));
+  if (h > GENERATION_LONG_EDGE_MAX || w * h > GENERATION_MAX_CELLS) throw new RangeError('按比例计算的图纸超出 5000 格单边或 25,000,000 格总量，请减小宽度');
+  return { longEdge:Math.max(w, h), width:w, height:h };
 }
 
 /** 由宽高反推长边格数；宽高任一无效返回 null。 */
@@ -92,9 +105,11 @@ export function sizeWarningTier(longEdge) {
   return "normal";
 }
 
-/** 步进长边（滑杆 / 滚轮 / 方向键共用），结果同样夹在 [10, 500]。 */
+/** 步进长边（滑杆 / 滚轮 / 方向键共用），结果同样夹在 [10, 5000]。 */
 export function stepLongEdge(current, delta) {
   const edge = clampLongEdge(current) ?? GENERATION_LONG_EDGE_MIN;
   const step = Number(delta);
   return clampLongEdge(edge + (Number.isFinite(step) ? step : 0));
 }
+
+export { checkGenerationResources } from './generation-resource-budget.mjs?v=20261111-large-grid-1';

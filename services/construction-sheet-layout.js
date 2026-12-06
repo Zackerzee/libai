@@ -1,4 +1,4 @@
-import { relativeLuminance, usageFromGrid } from './pattern-export-renderer.js';
+import { relativeLuminance, usageFromGrid } from './pattern-export-renderer.js?v=20261111-large-grid-1';
 export const constructionCodeInk = rgb => relativeLuminance(rgb)>.179?'#000000':'#ffffff';
 
 export function constructionSheetLayout(grid, cellSize, options = {}) {

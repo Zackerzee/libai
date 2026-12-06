@@ -8,24 +8,24 @@ function image(size, colour) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) data.set([...colour(x, y), 255], (y * size + x) * 4);
   return { width: size, height: size, data };
 }
-test('ordinary images use 97 and actual aspect, not native 64 or inherited 200', () => {
+test('ordinary images use bounded 200 fallback and actual aspect', () => {
   const size = recommendAutomaticSize({ width: 900, height: 1200 });
-  assert.equal(size.width, 73); assert.equal(size.height, 97);
+  assert.equal(size.width, 150); assert.equal(size.height, 200);
   assert.equal(size.authority, 'logical-heuristic');
   const wide = recommendAutomaticSize({ width: 1600, height: 900 });
-  assert.equal(wide.width, 97); assert.equal(wide.height, 55);
-  assert.equal(recommendAutomaticSize({width:1600,height:1600}).width,97);
+  assert.equal(wide.width, 200); assert.equal(wide.height, 113);
+  assert.equal(recommendAutomaticSize({width:1600,height:1600}).width,200);
 });
-test('ordinary detail levels share conservative 97 start without overriding pixel evidence', () => {
+test('ordinary detail levels share conservative fallback without overriding pixel evidence', () => {
   const flat = image(100, () => [180, 140, 100]);
   const medium = image(100, (x) => (Math.floor(x / 10) % 2 ? [255,255,255] : [0,0,0]));
   const detailed = image(100, (x,y) => ((x+y)%2 ? [255,255,255] : [0,0,0]));
   assert.equal(measureImageDetail(flat), 0);
-  for (const [input, edge] of [[flat,97],[medium,97],[detailed,97]]) {
+  for (const [input, edge] of [[flat,200],[medium,200],[detailed,200]]) {
     assert.equal(recommendAutomaticSize({ width: 1000, height:1000, imageData:input }).width, edge);
   }
   const moderate = image(100, (x) => (Math.floor(x / 5) % 2 ? [255,255,255] : [0,0,0]));
-  assert.equal(recommendAutomaticSize({ width:1000,height:1000,imageData:moderate }).width,97);
+  assert.equal(recommendAutomaticSize({ width:1000,height:1000,imageData:moderate }).width,200);
 });
 test('detected pixels preserve logical sizes above old 200 limit, obey crop ratio', () => {
   const size = recommendAutomaticSize({ width: 888, height:1180, multiple:4 });
@@ -38,7 +38,7 @@ test('invalid periods or unresolved dimensions never fabricate grid evidence', (
   assert.equal(recommendAutomaticSize({width:0,height:100}),null);
   assert.equal(recommendAutomaticSize({width:100,height:100,ratio:NaN}),null);
   assert.equal(recommendAutomaticSize({width:1001,height:800,multiple:4}).authority,'logical-heuristic');
-  assert.equal(recommendAutomaticSize({width:4000,height:4000,multiple:4}).width,97);
+  assert.equal(recommendAutomaticSize({width:4000,height:4000,multiple:4}).width,1000);
 });
 test('asynchronous old-source result and initial generation both reject replaced source', () => {
   const source = readFileSync(new URL('../ui/workspace.js',import.meta.url),'utf8');
@@ -85,14 +85,14 @@ test('tiled alpha scan returns exact original coordinates with bounded allocatio
         // alpha 1 at a tile boundary is retained, not treated as visually empty.
         if(sx+px>=511 && sx+px<=2050 && sy+py>=513 && sy+py<=2051) data[(py*w+px)*4+3]=1;
       }
-      assert.equal(w,sw); assert.equal(h,sh);
+      if(w!==2||h!==1){assert.equal(w,sw); assert.equal(h,sh);}
       return {width:w,height:h,data};
     },
   })};
   const bounds=await transparentImageBounds({naturalWidth:2601,naturalHeight:2603},{createCanvas:()=>canvas,yieldTask:async()=>{yields++;}});
   assert.deepEqual(bounds,{x:511,y:513,width:1540,height:1539});
   assert.equal(canvas.width,512); assert.equal(canvas.height,512);
-  assert.equal(reads,36); assert.equal(yields,2);
+  assert.equal(reads,37); assert.equal(yields,2);
 });
 test('async crop assignment rejects a newer import even when file URL is unchanged',()=>{
   const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');

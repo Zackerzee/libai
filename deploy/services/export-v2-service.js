@@ -1,14 +1,16 @@
+import {isCompactGrid,cloneCompactGrid,mirrorCompactGrid} from './compact-grid.mjs';
 import { sanitizeExportFilename, exportFilename } from "./export-filename.js";
-import { renderPatternCanvas, PATTERN_QUALITY, usageFromGrid } from "./pattern-export-renderer.js";
-import { PNG_PATTERN_QUALITY, pngPatternPixelSize, renderPngPatternCanvas } from "./png-pattern-export-renderer.js?v=20261007-all-export-r16";
-import { splitPatternGrid } from "./pattern-split-service.js";
+import { renderPatternCanvas, PATTERN_QUALITY, usageFromGrid } from "./pattern-export-renderer.js?v=20261111-large-grid-1";
+import { PNG_PATTERN_QUALITY, pngPatternPixelSize, renderPngPatternCanvas } from "./png-pattern-export-renderer.js?v=20261111-large-grid-1";
+import { splitPatternGrid } from "./pattern-split-service.js?v=20261111-large-grid-1";
 import {posterBackgroundCrop,drawPostageBacking} from './poster-background-crop.mjs?v=20261014-poster-r19';
-import { renderBoardOverview, renderBoardSheet } from './board-sheet-export.js?v=20261007-export-unified';
-import { POSTER_LAYOUTS, BRAND_PRESETS, analyzeArtworkBackground, posterArtworkBox, defaultPosterConfig, posterFont, signatureDisplayText, renderPosterArtworkCanvas, drawPosterArtwork, preparePosterArtwork, renderAuroraPosterBackground, drawAuroraArtworkDepth, auroraSignatureInk } from "./poster-export-service.js?v=20261007-poster-clarity-r11";
-import { buildPixlerProject } from "./pixler-exporter.js?v=20261008-qa-fixes-r25";
+import { renderBoardOverview, renderBoardSheet, boardSheetOptions } from './board-sheet-export.js?v=20261111-large-grid-1';
+import { POSTER_LAYOUTS, BRAND_PRESETS, analyzeArtworkBackground, posterArtworkBox, defaultPosterConfig, posterFont, signatureDisplayText, renderPosterArtworkCanvas, drawPosterArtwork, preparePosterArtwork, renderAuroraPosterBackground, drawAuroraArtworkDepth, auroraSignatureInk } from "./poster-export-service.js?v=20261111-large-grid-1";
+import { buildPixlerProject } from "./pixler-exporter.js?v=20261111-large-grid-1";
 import { containsCjk, resolvePdfFont, bytesToBinary } from "./pdf-font-provider.js";
 import { constructionSheetLayout } from './construction-sheet-layout.js';
 import { drawPdfConstructionSheet, pdfConstructionCellSize } from './pdf-construction-sheet.js';
+import { requiresTiledPng, renderLargePngBlob } from './large-png-export.mjs?v=20261111-large-grid-1';
 
 const canvasBlob=(canvas,type="image/png",quality=.94)=>new Promise((resolve,reject)=>canvas.toBlob((blob)=>blob?resolve(blob):reject(new Error("图片编码失败")),type,quality));
 const download=(blob,name)=>{const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);};
@@ -16,6 +18,7 @@ const escPdf=(s)=>String(s).replace(/[\\()]/g,"\\$&").replace(/[^\x20-\x7E]/g,"?
 const cellRgb=(cell)=>cell?.rgb||[255,255,255];
 export function mirrorExportGrid(grid,mirror="none"){
   if(!['none','horizontal','vertical'].includes(mirror))throw new RangeError('无效导出镜像方向');
+  if(isCompactGrid(grid))return mirrorCompactGrid(grid,mirror);
   const copy=grid.map(row=>row.map(cell=>cell?{...cell,rgb:[...cell.rgb]}:null));
   return mirror==='horizontal'?copy.map(row=>row.reverse()):mirror==='vertical'?copy.reverse():copy;
 }
@@ -27,6 +30,7 @@ export function buildPatternPdfBlob(grid,{title="未命名作品",cellSize=12,sh
   commands.push(`0.12 0.12 0.12 rg BT /F1 22 Tf 20 ${height-32} Td (${escPdf(title)}) Tj ET Q`);const stream=commands.join("\n"),objects=["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 >>",`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`];let out="%PDF-1.4\n",offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(out.length);out+=`${i+1} 0 obj\n${objects[i]}\nendobj\n`;}const xref=out.length;out+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n${offsets.slice(1).map(v=>String(v).padStart(10,"0")+" 00000 n \n").join("")}trailer << /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;return new Blob([out],{type:"application/pdf"});
 }
 export async function buildPatternPdfWithCjk(grid,options={}){
+  if(isCompactGrid(grid))throw new Error("超大图请使用分板导出，单页 PDF 超出可用尺寸");
   const settings={...options,cellSize:pdfConstructionCellSize(grid,options)},layout=constructionSheetLayout(grid,settings.cellSize,settings);
   const [{jsPDF},font]=await Promise.all([import("https://cdn.jsdelivr.net/npm/jspdf@2.5.2/+esm"),resolvePdfFont(`${settings.title||''}作品尺寸拼豆数量颜色数量豆色品牌图纸页数`)]);
   const {width,height}=layout,doc=new jsPDF({unit:"pt",format:[width,height],orientation:width>height?"landscape":"portrait",compress:true});
@@ -51,18 +55,33 @@ let auroraInk=null;if(cfg.background==="aurora"||cfg.background==="solid"){let r
 }
 
 export function createExportV2Service({getGrid,getTitle,getPaletteLabel,onPngDiagnostic=diagnostic=>console.info("[PNG export]",diagnostic)}){
-  const grid=()=>getGrid().map(row=>row.map(cell=>cell?{...cell,rgb:[...cell.rgb]}:null));
+  let pngBusy=false;
+  const grid=()=>{const source=getGrid();return isCompactGrid(source)?cloneCompactGrid(source):source.map(row=>row.map(cell=>cell?{...cell,rgb:[...cell.rgb]}:null));};
   const title=()=>sanitizeExportFilename(getTitle());const subtitle=(g)=>`${getPaletteLabel()} · ${g[0]?.length||0} × ${g.length} 格 · ${usageFromGrid(g).length} 色 · ${usageFromGrid(g).reduce((s,i)=>s+i.count,0)} 颗`;
   return {
     estimate(quality="hd",options={}){return pngPatternPixelSize(grid(),PNG_PATTERN_QUALITY[quality]||PNG_PATTERN_QUALITY.hd,{...options,constructionSheet:true,showCoordinates:options.showCoordinates!==false});},
     async png(options={}){
+      if(pngBusy)throw new Error('PNG 正在导出，请等待完成后再试');
+      pngBusy=true;
+      try{
       const g=mirrorExportGrid(grid(),options.mirror||"none"),cellSize=PNG_PATTERN_QUALITY[options.quality]||PNG_PATTERN_QUALITY.hd;
       const settings={...options,cellSize,constructionSheet:true,title:getTitle()||'未命名作品',paletteLabel:getPaletteLabel(),showCodes:options.showCodes!==false,showGrid:options.showGrid!==false,showCoordinates:options.showCoordinates!==false};
-      const canvas=renderPngPatternCanvas(g,settings);
-      const blob=await canvasBlob(canvas,"image/png");
+      const filename=exportFilename(sanitizeExportFilename(settings.title),"pattern","png");
       const size=pngPatternPixelSize(g,cellSize,settings);
-      onPngDiagnostic({gridWidth:g[0]?.length||0,gridHeight:g.length,cellSize,exportWidth:size.width,exportHeight:size.height,"canvas.width":canvas.width,"canvas.height":canvas.height,DPR:globalThis.devicePixelRatio||1,fileSize:blob.size});
-      download(blob,exportFilename(title(),"pattern","png"));return canvas;
+      let canvas,blob,tiled=false;
+      if(requiresTiledPng(size)){
+        tiled=true;blob=await renderLargePngBlob(g,settings);canvas={width:size.width,height:size.height};
+      }else{
+        try{canvas=renderPngPatternCanvas(g,settings);blob=await canvasBlob(canvas,"image/png");}
+        catch(error){
+          if(error?.name==='SecurityError')throw error;
+          if(canvas){canvas.width=1;canvas.height=1;}
+          tiled=true;blob=await renderLargePngBlob(g,settings);canvas={width:size.width,height:size.height};
+        }
+      }
+      onPngDiagnostic({gridWidth:g[0]?.length||0,gridHeight:g.length,cellSize,exportWidth:size.width,exportHeight:size.height,"canvas.width":tiled?null:canvas.width,"canvas.height":tiled?null:canvas.height,DPR:globalThis.devicePixelRatio||1,fileSize:blob.size,...(tiled?{encoder:'tiled'}:{})});
+      download(blob,filename);return canvas;
+      }finally{pngBusy=false;}
     },
     async pdf(options={}){const g=mirrorExportGrid(grid(),options.mirror||"none"),settings={...options,title:getTitle()||'未命名作品',paletteLabel:getPaletteLabel(),cellSize:PATTERN_QUALITY[options.quality==="hd"?"high":options.quality||"high"]||24,showCodes:options.showCodes!==false,showGrid:options.showGrid!==false,showCoordinates:options.showCoordinates!==false},blob=await buildPatternPdfWithCjk(g,settings);download(blob,exportFilename(title(),"pattern","pdf"));return blob;},
     async pixler(){const data=await buildPixlerProject(grid(),{title:title(),paletteLabel:getPaletteLabel()}),blob=new Blob([data],{type:"application/zip"});download(blob,exportFilename(title(),"pattern","pixler"));return blob;},
@@ -72,12 +91,20 @@ export function createExportV2Service({getGrid,getTitle,getPaletteLabel,onPngDia
     async boards(options={}){
       const g=mirrorExportGrid(grid(),options.mirror||"none"),split=splitPatternGrid(g,104,104);
       if(!split.needsSplit)throw new Error("当前作品无需分板");
-      const files={},settings={...options,title:getTitle()||'未命名作品',paletteLabel:getPaletteLabel()};
+      let files={},bytes=0,part=0,lastBlob;
+      const settings={...options,title:getTitle()||'未命名作品',paletteLabel:getPaletteLabel()},large=isCompactGrid(g),mod=await import("../vendor/fflate.js"),api=globalThis.fflate||mod.default||mod;
+      const flush=()=>{if(!Object.keys(files).length)return;const zipBytes=api.zipSync(files,{level:1});lastBlob=new Blob([zipBytes],{type:'application/zip'});part++;download(lastBlob,large?`${title()}_part-${String(part).padStart(3,'0')}.zip`:`${title()}.zip`);files={};bytes=0;};
       const overview=renderBoardOverview(g,split,{...settings,title:`${settings.title} · 分板总览`});
-      files[exportFilename(title(),"overview","png")]=new Uint8Array(await (await canvasBlob(overview)).arrayBuffer());
-      for(const tile of split.tiles){const canvas=renderBoardSheet(tile,split,settings);files[`${title()}_${tile.number}.png`]=new Uint8Array(await (await canvasBlob(canvas)).arrayBuffer());}
-      const mod=await import("../vendor/fflate.js"),api=globalThis.fflate||mod.default||mod,zipBytes=api.zipSync(files,{level:1});
-      const blob=new Blob([zipBytes],{type:"application/zip"});download(blob,`${title()}.zip`);return{blob,split};
+      files[exportFilename(title(),'overview','png')]=new Uint8Array(await (await canvasBlob(overview)).arrayBuffer());overview.width=1;overview.height=1;
+      for(const tile of split.tiles){
+        let blob,canvas;
+        if(large)blob=await renderLargePngBlob(tile.cells,boardSheetOptions(tile,split,settings));
+        else{canvas=renderBoardSheet(tile,split,settings);try{blob=await canvasBlob(canvas);}finally{canvas.width=1;canvas.height=1;}}
+        const content=new Uint8Array(await blob.arrayBuffer());files[`${title()}_${tile.number}.png`]=content;bytes+=content.byteLength;
+        options.onProgress?.({completed:tile.index,total:split.total});
+        if(large&&(bytes>=32*1024*1024||Object.keys(files).length>=64)){flush();await new Promise(resolve=>setTimeout(resolve,0));}
+      }
+      flush();return {blob:lastBlob,split,parts:part};
     },
   };
 }

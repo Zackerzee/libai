@@ -1,9 +1,3 @@
-@font-face {
-  font-family: "Maple Mono", DottedPixel;
-  src: url("./assets/fonts/DottedSongtiSquareRegular.otf") format("opentype");
-  font-display: swap;
-}
-
 /* LIBMS Studio Homepage V1 -------------------------------------------------- */
 body:not(.phase2-workspace) {
   --home-ink: #171922;

@@ -1,3 +1,4 @@
+import {isCompactSelectionMask,selectionMaskHas} from './selection-mask.mjs';
 // Pure template APIs. Coordinates are integer cells; null alone means transparent.
 // Templates preserve archived RGB, code and paletteId without color matching.
 const MAX_SIDE = 2048, MAX_CELLS = 1048576;
@@ -82,10 +83,10 @@ export function parseTemplateJson(source, options = {}) {
   return compatible({ format: 'libms-template', version: 1, name: typeof name === 'string' ? name : '', width, height, paletteKey: paletteKey(key), grid: gridCopy(grid, width, height) }, options);
 }
 function maskHas(mask, x, y) {
-  return mask instanceof Set ? mask.has(`${x},${y}`) : Boolean(mask?.[y]?.[x]);
+  return mask instanceof Set || isCompactSelectionMask(mask) ? selectionMaskHas(mask,x,y) : Boolean(mask?.[y]?.[x]);
 }
 /** Capture canvas, opaque cells, locked cells, or cropped selection. Selection
- * uses the editor's {x0,y0,x1,y1,mask?: Set<'x,y'>} contract. */
+ * uses the editor's {x0,y0,x1,y1,mask?: Set or compact selection runs} contract. */
 export function createTemplateFromGrid({ grid, paletteKey: key, name = '', selection, lockedMask, scope = 'canvas' }) {
   const cloned = gridCopy(grid), height = cloned.length, width = cloned[0].length;
   if (!['canvas', 'selection', 'opaque', 'locked'].includes(scope)) fail('模板保存范围无效');

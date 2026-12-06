@@ -1,3 +1,4 @@
+import { isCompactSelectionMask, isBitmapSelectionMask, selectionMaskRows, createSelectionMaskFromRows, selectionRowsView, selectionMaskBounds } from './selection-mask.mjs';
 // 形状、画笔与选区工具：纯函数，无 DOM、无全局状态、无副作用。
 // 所有函数消费 / 返回豆格坐标 {x,y} 与标准 selection 对象，方便 UI 层直接复用。
 // 颜色差异口径（rgbToLab / srgbToLinear）刻意与 smart-preprocessing/palette-engine.mjs 保持一致，
@@ -394,6 +395,26 @@ export function invertSelection(selection, width, height) {
 // 平移并裁剪到画布内，仍返回 selection（保留原 kind）。
 export function translateSelection(selection, dx, dy, width, height) {
   if (!selection) return null;
+  if(isCompactSelectionMask(selection.mask)&&Number.isInteger(dx)&&Number.isInteger(dy)){
+    if(isBitmapSelectionMask(selection.mask)){
+      const source=selectionMaskRows(selection.mask),ys=Array.from({length:height},(_,y)=>y);
+      const rows=selectionRowsView(ys,y=>{
+        const oldY=y-dy;if(oldY<Math.max(0,selection.y0)||oldY>Math.min(height-1,selection.y1))return [];
+        return (source.get(oldY)||[]).map(([a,b])=>[Math.max(0,Math.max(a,0,selection.x0)+dx),Math.min(width-1,Math.min(b,width-1,selection.x1)+dx)]).filter(([a,b])=>a<=b);
+      });
+      const mask=createSelectionMaskFromRows(rows,{compactThreshold:0});
+      return mask.size?{kind:selection.kind||'translated',...selectionMaskBounds(mask),mask}:null;
+    }
+    const rows=new Map();let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(const [y,runs]of selectionMaskRows(selection.mask)){
+      if(y<Math.max(0,selection.y0)||y>Math.min(height-1,selection.y1)||y+dy<0||y+dy>=height)continue;
+      const shifted=[];
+      for(const [a,b]of runs){const left=Math.max(0,a,selection.x0)+dx,right=Math.min(width-1,b,selection.x1)+dx,start=Math.max(0,left),end=Math.min(width-1,right);if(start>end)continue;shifted.push([start,end]);x0=Math.min(x0,start);x1=Math.max(x1,end);}
+      if(shifted.length){rows.set(y+dy,shifted);y0=Math.min(y0,y+dy);y1=Math.max(y1,y+dy);}
+    }
+    if(!rows.size)return null;
+    return {kind:selection.kind||'translated',x0,y0,x1,y1,mask:createSelectionMaskFromRows(rows)};
+  }
   const cells = selectionCells(selection, width, height)
     .map(({ x, y }) => ({ x: x + dx, y: y + dy }))
     .filter(({ x, y }) => x >= 0 && x < width && y >= 0 && y < height);

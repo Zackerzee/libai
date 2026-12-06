@@ -21,7 +21,7 @@
  */
 import {
   QR_ECC_LEVELS, QR_QUIET_MODULES, QR_QUIET_MAX, QR_MIN_MODULE_BEADS, qrLayerLabel,
-} from "../services/qr-layer-service.js?v=20261015-qr-1";
+} from "../services/qr-layer-service.js?v=20261111-large-grid-1";
 import { paletteIdOf } from "../services/palette-identity.js";
 import { colorLabelInk } from "./color-label.mjs";
 
@@ -44,7 +44,7 @@ const qrLayerMetadata = (layer, palette) => [
   `${Math.max(0, Math.round(Number(layer.beadPerModule) || 0)) === 0 ? "自动" : `${Math.round(Number(layer.beadPerModule))} 格/模块`}`,
   `深 ${qrColorLabel(layer.darkHex, layer.darkPaletteId, palette)} / 浅 ${qrColorLabel(layer.lightHex, layer.lightPaletteId, palette)}`,
   `(${Math.round(layer.x)}, ${Math.round(layer.y)})`,
-].join(" · ");
+].join("，");
 
 /** 把诊断结果写成面板上的读数。全部字段来自 qrDiagnostics，面板只做排版。 */
 function diagnosticsHtml(diag) {
@@ -52,8 +52,8 @@ function diagnosticsHtml(diag) {
   if (diag.error) return `<p class="ws-qr-diagnostic-error">${esc(diag.error)}</p>`;
   const layout = diag.layout;
   const rows = [
-    ["二维码", `${diag.moduleCount} × ${diag.moduleCount} 模块（版本 ${diag.version}）· 纠错 ${esc(diag.ecc)}`],
-    ["每模块", layout ? `${layout.beadPerModule} 格 · 整码 ${layout.totalModules} × ${layout.totalModules} 格 · 占 ${layout.spanCells} × ${layout.spanCells} 格` : "—"],
+    ["二维码", `${diag.moduleCount} × ${diag.moduleCount} 模块（版本 ${diag.version}），纠错 ${esc(diag.ecc)}`],
+    ["每模块", layout ? `${layout.beadPerModule} 格，整码 ${layout.totalModules} × ${layout.totalModules} 格，占 ${layout.spanCells} × ${layout.spanCells} 格` : "—"],
     ["落豆", `${diag.darkBeads.toLocaleString("zh-CN")} 深 + ${diag.lightBeads.toLocaleString("zh-CN")} 浅 = <b>${diag.beadCount.toLocaleString("zh-CN")}</b> 颗`],
     ["对比度", diag.contrast.ratio == null ? esc(diag.contrast.reason) : `${diag.contrast.ratio}:1 ${diag.contrast.ok ? "达标" : '<b class="ws-qr-bad">不达标</b>'}`],
     ["图纸容量", `最多 ${diag.capacity} 模块（当前用 ${diag.moduleCount}）`],
@@ -180,7 +180,7 @@ export class QrPanel {
         <div class="ws-readout" id="ws-qr-diagnostics">—</div>
         <div class="ws-qr-actions">
           <button type="button" class="ws-button ws-qr-delete" data-qr-action="delete">删除图层</button>
-          <button type="button" class="ws-button ws-button-primary" data-qr-action="toggle-lock">${active.locked ? "🔒 已锁定 · 点击解锁" : "🔓 锁定并导出为豆格"}</button>
+          <button type="button" class="ws-button ws-button-primary" data-qr-action="toggle-lock">${active.locked ? "🔒 已锁定，点击解锁" : "🔓 锁定并导出为豆格"}</button>
         </div>
         <p class="ws-note">二维码保持独立图层。锁定后作为豆格叠加到导出，不改底版；解锁后可继续改内容、纠错等级和配色。位置按整数格吸附 —— 模块边界必须落在格边界上，否则扫不出来。</p>
       </div>` : ""}

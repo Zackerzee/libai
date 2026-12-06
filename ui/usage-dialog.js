@@ -34,11 +34,11 @@ export class UsageDialog {
     const dialog = document.createElement("dialog");
     dialog.className = "ws-usage-dialog";
     dialog.id = "ws-usage-dialog";
+    dialog.setAttribute("aria-labelledby", "ws-usage-title");
     dialog.innerHTML = `
       <div class="ws-usage-head">
         <div>
-          <strong>用豆清单</strong>
-          <small id="ws-usage-subtitle">识别外部图纸，或直接手工录入</small>
+          <strong id="ws-usage-title">用豆清单</strong>
         </div>
         <button type="button" class="ws-usage-close" data-usage-close aria-label="关闭">×</button>
       </div>
@@ -49,7 +49,7 @@ export class UsageDialog {
         <button type="button" class="ws-button" id="ws-usage-add">添加一行</button>
         <button type="button" class="ws-button" id="ws-usage-clear">清空</button>
       </div>
-      <p class="ws-note" id="ws-usage-status"></p>
+      <p class="ws-note" id="ws-usage-status" role="status" aria-live="polite" hidden></p>
       <div class="ws-usage-table-host">
         <table class="ws-usage-table">
           <thead><tr><th></th><th>编号</th><th>颗数</th><th>提示</th><th></th></tr></thead>
@@ -120,15 +120,18 @@ export class UsageDialog {
   open({ mode = "recognize" } = {}) {
     this.rows = [];
     this.meta = null;
-    this.setStatus(mode === "manual" ? "手工录入：填好编号与颗数后确认扣料。" : "选择一张外部图纸，或直接手工录入。");
-    this.el.querySelector("#ws-usage-subtitle").textContent = mode === "manual" ? "手工录入" : "识别外部图纸，或直接手工录入";
+    this.setStatus("");
     this.render();
     if (!this.el.open) this.el.showModal();
   }
 
   close() { if (this.el.open) this.el.close(); }
 
-  setStatus(message) { this.el.querySelector("#ws-usage-status").textContent = message; }
+  setStatus(message) {
+    const status = this.el.querySelector("#ws-usage-status");
+    status.textContent = message;
+    status.hidden = !message;
+  }
 
   /** 用当前图纸的精确统计填表 —— 站内图纸那条零 OCR 路径。 */
   fillFromPattern() {
@@ -148,7 +151,7 @@ export class UsageDialog {
       confidence: 100,
     }));
     this.meta = { source: "pattern", label: "当前图纸" };
-    this.setStatus(`已按当前图纸填入 ${this.rows.length} 个色号，颗数来自图纸统计，无需 OCR。`);
+    this.setStatus(`已填入当前图纸的 ${this.rows.length} 个色号。`);
     this.render();
   }
 
@@ -158,7 +161,7 @@ export class UsageDialog {
     this.setStatus(`正在读取 ${file.name}…`);
     try {
       const { imageData } = await imageDataFromSource(file);
-      this.setStatus("正在准备 OCR 引擎（首次约 10 MB，之后走缓存）…");
+      this.setStatus("正在准备图纸识别…");
       const result = await this.recognition.recognize(imageData, {
         onProgress: (entry) => this.setStatus(entry.message),
       });
@@ -197,7 +200,7 @@ export class UsageDialog {
         <td class="ws-usage-hint">${hints}</td>
         <td><button type="button" class="ws-usage-remove" data-usage-remove="${index}" aria-label="删除第 ${index + 1} 行">×</button></td>
       </tr>`;
-    }).join("") || `<tr><td colspan="5" class="ws-usage-empty">还没有条目。选择一张图纸识别、按当前图纸填入，或手工添加一行。</td></tr>`;
+    }).join("") || `<tr><td colspan="5" class="ws-usage-empty">暂无用豆记录</td></tr>`;
     this.#renderFooter();
   }
 
@@ -205,9 +208,9 @@ export class UsageDialog {
     const lines = this.#lines();
     const total = lines.reduce((sum, line) => sum + line.count, 0);
     const unknown = lines.filter((line) => !this.getPaletteCodes().has(line.code));
-    const parts = [`共 ${lines.length} 色 · ${total.toLocaleString("zh-CN", { useGrouping: false })} 颗`];
+    const parts = [`共 ${lines.length} 色，${total.toLocaleString("zh-CN", { useGrouping: false })} 颗`];
     if (unknown.length) parts.push(`${unknown.length} 个编号不在当前色卡`);
-    this.el.querySelector("#ws-usage-total").textContent = parts.join(" · ");
+    this.el.querySelector("#ws-usage-total").textContent = parts.join("，");
     this.el.querySelector("#ws-usage-confirm").disabled = !lines.length || this.busy;
   }
 

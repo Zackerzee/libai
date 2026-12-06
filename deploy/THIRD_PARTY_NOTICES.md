@@ -128,8 +128,12 @@
 
 - Retro-Diffusion/pixel-art-fixer，MIT，Copyright (c) 2026 Astropulse, LLC。
   固定版本 `ef376e57e1c272633ca2dbf5f29ec3fcf6596465`。
-  选取 `adaptive_k`、`two_stage_pack` 重建方法做确定性浏览器 JavaScript 适配；
-  不包含完整网格检测器、神经网络或 Rust 运行时。
+  浏览器后台线程运行完整上游 Rust 默认流程（`detect_full` 检测与仲裁＋
+  `two_stage_pack` 重建）的本地 WebAssembly 编译版；Rayon 改为顺序执行，
+  添加输入、输出与内存限制，再适配本站目标尺寸、透明信息与品牌色卡。
+  不包含官网专属神经网络引擎，也不承诺与 Python 所有可选功能逐位一致。
+  原先 JavaScript 两阶段重建保留为加载失败、超限或不适合输入时的回退，
+  日志明确区分实际执行流程；不增加用户算法选择入口。
   完整许可与差异说明见 `vendor/pixel-art-fixer/LICENSE`、`PROVENANCE.md`。
 - Tezumie/Image-to-Pixel，MIT，Copyright (c) 2023-2026 Tezumie。
   固定版本 `3dc4cf82c52b7bcdfc3866a88a8c417d83c3a064`。
@@ -140,5 +144,17 @@
 
 ## 五、免责说明
 
+文字工具内置字体：Fusion Pixel 使用既有本站12px简中分块资源（上游2026.08.11，vp-tw打包，OFL-1.1），保留原vendor/fusion-pixel/NOTICE.md及LICENSE-OFL.txt；Ark Pixel新增官方2026.10.16发布的12px等宽简中WOFF2，OFL-1.1，保留vendor/ark-pixel/LICENSE-OFL.txt及NOTICE.md。字体仅本站按需加载，不修改全站界面字体。最终拼豆格为实色真实色号，非零透明度装饰仍量化为实色，不承诺半透明像素级保真；0透明度装饰不写入格子。
+
+OCR新增本站静态资源：Tesseract.js 5.1.1、Tesseract.js-core 5.1.1（Apache-2.0），英语LSTM数据来自固定npm包 @tesseract.js-data/eng 1.0.0。来源、完整许可、打包依赖声明与哈希见 vendor/tesseract/README.md、LICENSE.md、core/LICENSE及manifest.json。仅本地OCR，不上传识别图片。
+
 本文件是来源与许可的记录，不是法律意见。
 每个第三方组件的完整许可条款以其上游许可文本为准。
+
+
+## 浏览器本地 AI 抠图
+
+- Transformers.js 4.2.0，Apache-2.0，按需从 jsDelivr 加载。来源 https://github.com/huggingface/transformers.js 。
+- WebGPU 模型 jiabins0303/birefnet-lite-1024-webgpu，MIT，固定 revision `1ad01cef0f4101a285c5a3e0bd7f15597d93403f`。来源 https://huggingface.co/jiabins0303/birefnet-lite-1024-webgpu 。
+- WASM 兼容模型 studioludens/birefnet-lite-512，MIT，固定 revision `962e67969ec6acec9c19fab76acee4f5e22e990c`。来源 https://huggingface.co/studioludens/birefnet-lite-512 。
+- 模型用于本地推理，首次使用下载模型并使用浏览器缓存。输出需要用户核对后应用。

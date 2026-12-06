@@ -1,3 +1,4 @@
+import {isCompactGrid,cloneCompactGrid} from './compact-grid.mjs';
 /**
  * 二维码素材图层 —— 把一段内容栅格化成「哪些豆格该上色」。
  *
@@ -485,7 +486,7 @@ export function composeLockedQrGrid(grid, layers = [], palette = [], { rasterize
   // 导出路径每次都会调它，无锁定层是常态（大部分图纸没有二维码），
   // 让这条路径零成本比省一行代码更值。
   if (!layers.some((layer) => layer?.locked)) return grid;
-  const output = grid.map((row) => row.slice());
+  const output = isCompactGrid(grid) ? cloneCompactGrid(grid) : grid.map((row) => row.slice());
   const height = output.length;
   const width = output[0]?.length || 0;
   for (const layer of layers) {
