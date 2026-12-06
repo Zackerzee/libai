@@ -20,7 +20,7 @@ test('hold compare reveals hidden reference and release restores settings withou
   const code = workspace.slice(workspace.indexOf('  let compareRestore ='), workspace.indexOf('  const hasCompareArtwork ='));
   const state = {view:{mode:'blocks'},reference:{url:'reference.png',opacity:0,visible:false,displayMode:'grid-only',adjusting:true}};
   const store = {setState(patch){for(const key of Object.keys(patch)) Object.assign(state[key],patch[key]);}};
-  const api = new Function('store','get','hasReference','hasSourceImage',`${code};return {beginCompare,endCompare};`)(store,()=>state,()=>true,()=>false);
+  const api = new Function('store','get','hasReference','hasSourceImage','renderer',`let keyboardCompare=false;${code};return {beginCompare,endCompare};`)(store,()=>state,()=>true,()=>false,{requestDraw(){}});
   api.beginCompare(); api.beginCompare();
   assert.equal(state.view.mode,'pattern'); assert.equal(state.reference.displayMode,'reference-only'); assert.equal(state.reference.visible,true);
   assert.equal(state.reference.adjusting,false); assert.equal(state.reference.opacity,0);
@@ -35,8 +35,8 @@ test('reference-only original picker works without uploaded source and restores 
   let click;
   const button={setAttribute(){},addEventListener(type,fn){click=fn;}};
   const store={subscribe(){},setState(patch){for(const k of Object.keys(patch))Object.assign(state[k],patch[k]);}};
-  new Function('document','$','bridge','store','get','buildActive','setWorkspaceMode','endDrag',code)(
-    {createElement:()=>button},()=>({after(){}}),{getResult:()=>({sourceUrl:''})},store,()=>state,()=>false,()=>{},()=>{});
+  new Function('document','$','bridge','store','get','buildActive','setWorkspaceMode','endDrag','window',code)(
+    {createElement:()=>button},()=>({after(){}}),{getResult:()=>({sourceUrl:''})},store,()=>state,()=>false,()=>{},()=>{},{addEventListener(){}});
   assert.equal(button.disabled,false); click();
   assert.equal(state.editor.tool,'reference-eyedropper'); assert.equal(state.reference.displayMode,'reference-only');
   assert.equal(state.reference.visible,true); assert.equal(state.reference.opacity,0);
