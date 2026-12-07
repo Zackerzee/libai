@@ -2350,6 +2350,7 @@ function buildV25Options(options = {}, maxColors = 0) {
     mode: options.preset || state.generationPreset || "auto",
     sampling: options.sampling || state.generationSampling || "auto",
     localFusionSampler: options.localFusionSampler || undefined,
+    flatRegionFusion: options.flatRegionFusion ?? (options.localFusionSampler === "fusion-contour-lines" ? "existing-dpid" : false),
     sourceAdjustments: sourceToneAdjustments(options.sourceAdjustments ?? state.sourceTransform),
     detailProtection: options.detailProtection == null ? legacyDetail : Number(options.detailProtection),
     edgeProtection: options.edgeProtection == null ? legacyDetail : Number(options.edgeProtection),

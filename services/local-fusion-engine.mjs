@@ -1,6 +1,6 @@
 /** Local fusion runner; callers explicitly own opt-in and transport. */
 import { buildFlatRegionCandidate } from './flat-region-candidate.mjs';
-import { planStructurePreservingFusion } from './structure-preserving-flat-cleanup.mjs';
+import { sourceFlatCellMask, planSourceFlatCleanup, planStructurePreservingFusion } from './structure-preserving-flat-cleanup.mjs';
 import { paletteIdOf } from './palette-identity.js';
 import { runGenerationPipeline } from './generation-pipeline.mjs';
 import { analyzeLocalFusionEvidence, evaluateLocalFlatStructure } from './local-fusion-routing.mjs';
@@ -38,20 +38,24 @@ export function boundAutomaticFusionStrategy(strategy, source) {
 
 export function runLocalFusionEngine({ sampler: explicitSampler, ...request }) {
   const sampler = explicitSampler ?? request.overrides?.localFusionSampler ?? 'auto';
-  const evidence = sampler === 'auto' ? analyzeLocalFusionEvidence(request.image) : null;
+  const contour = sampler === 'fusion-contour-lines';
+  const evidence = sampler === 'auto' || contour ? analyzeLocalFusionEvidence(request.image) : null;
+  const contourBase = contour ? boundAutomaticFusionStrategy(selectLocalFusionStrategy(evidence), request.image) : null;
   const selected = selectLocalFusionStrategy(evidence, sampler);
   const strategy = sampler === 'auto' ? boundAutomaticFusionStrategy(selected, request.image) : selected;
   // Plain name uses the same field already passed through existing job overrides.
   const overrides = { ...request.overrides };
-  const flatFusion = overrides.flatRegionFusion === true;
+  const flatFusion = overrides.flatRegionFusion === true || overrides.flatRegionFusion === 'existing-dpid';
+  const flatCandidate = overrides.flatRegionFusion === 'existing-dpid' ? 'existing-dpid' : 'local-palette-vote';
   delete overrides.flatRegionFusion;
   delete overrides.localFusionEnabled;
   delete overrides.localFusionSampler;
   if (strategy.sampler) overrides.localFusionSampler = strategy.sampler;
+  if (contour) { overrides.contourBaseSampler = contourBase.sampler; overrides.contourFlatCleanup = flatFusion && Number(request.size?.width) * Number(request.size?.height) <= 100_000; }
   let result = runGenerationPipeline({ ...request, routingEvidence: evidence, experimentalSampler: null, overrides });
   let flatRegionFusion = null;
   if (flatFusion) {
-    // Bound the optional grid-only pass; source pixels are never processed twice.
+    // Bound the optional second sampling pass and flat-region cleanup.
     if (result.width * result.height > 100_000) {
       flatRegionFusion = {enabled:false,reason:'bounded-experiment-size-limit'};
     } else {
@@ -61,22 +65,48 @@ export function runLocalFusionEngine({ sampler: explicitSampler, ...request }) {
       if (used.size) {
         const protectionThreshold = result.diagnostics?.resolvedConfig?.cleanupProtectionThreshold ?? 1;
         const isProtected = (x,y)=>(result.diagnostics?.protectionMap?.[y*result.width+x] ?? 0)>=protectionThreshold;
-        const candidate = buildFlatRegionCandidate(result.grid,{isProtected});
-        const plan = planStructurePreservingFusion(result.grid,candidate.grid,{palette:request.palette,isProtected});
+        const candidate = flatCandidate === 'existing-dpid'
+          ? runGenerationPipeline({ ...request, onPhase: null, palette: request.maxColors > 0 ? [...used.values()] : request.palette, maxColors: 0, routingEvidence: evidence, experimentalSampler: null,
+            overrides: { ...overrides, localFusionSampler: 'fusion-pindou-dpid' } })
+          : buildFlatRegionCandidate(result.grid,{isProtected});
+        const sourceFlat = flatCandidate === 'existing-dpid' && !result.diagnostics?.optimizationSourceDescriptor?.cropBox
+          ? sourceFlatCellMask(request.image,result.width,result.height) : null;
+        const protectFusion = sourceFlat ? (x,y) => isProtected(x,y) || !sourceFlat[y*result.width+x] : isProtected;
+        const plan = planStructurePreservingFusion(result.grid,candidate.grid,{palette:request.palette,isProtected:protectFusion});
         const grid = result.grid.slice(), changedRows = new Set();
         for (const change of plan.changes) {
           if (!changedRows.has(change.y)) {grid[change.y]=grid[change.y].slice();changedRows.add(change.y);}
           grid[change.y][change.x]=change.after;
         }
+        let residualCleanup = null;
+        if (flatCandidate === 'existing-dpid') {
+          const residual = buildFlatRegionCandidate(grid, {isProtected});
+          const residualPlan = planStructurePreservingFusion(grid, residual.grid, {palette:request.palette,isProtected});
+          for (const change of residualPlan.changes) {
+            if (!changedRows.has(change.y)) {grid[change.y]=grid[change.y].slice();changedRows.add(change.y);}
+            grid[change.y][change.x]=change.after;
+          }
+          residualCleanup = residualPlan.diagnostics;
+        }
+        let sourceFlatCleanup = null;
+        if (flatCandidate === 'existing-dpid' && !result.diagnostics?.optimizationSourceDescriptor?.cropBox) {
+          const sourcePlan = planSourceFlatCleanup(grid, request.image, {isProtected});
+          for (const change of sourcePlan.changes) {
+            if (!changedRows.has(change.y)) {grid[change.y]=grid[change.y].slice();changedRows.add(change.y);}
+            grid[change.y][change.x]=change.after;
+          }
+          sourceFlatCleanup = sourcePlan.diagnostics;
+        }
         const finalColors = new Set();
         for (const row of grid) for (const color of row) if (color) finalColors.add(paletteIdOf(color));
-        flatRegionFusion = {...plan.diagnostics,enabled:true,candidate:'local-palette-vote',candidateDiagnostics:candidate.diagnostics,
-          milliseconds:performance.now()-started,colorsBefore:used.size,colorsAfter:finalColors.size};
+        flatRegionFusion = {...plan.diagnostics,enabled:true,candidate:flatCandidate,candidateDiagnostics:flatCandidate === 'existing-dpid'
+            ? {sampler:'fusion-pindou-dpid',colorsAfterBudget:candidate.diagnostics?.colorsAfterBudget} : candidate.diagnostics,
+          ...(residualCleanup ? {residualCleanup} : {}),...(sourceFlatCleanup ? {sourceFlatCleanup} : {}),milliseconds:performance.now()-started,colorsBefore:used.size,colorsAfter:finalColors.size};
         result = {...result,grid,diagnostics:{...result.diagnostics,colorsAfterBudget:finalColors.size}};
       } else flatRegionFusion = {enabled:false,reason:'empty-grid'};
     }
   }
-  const fusion = { version: 2, strategy: strategy.sampler ?? 'v2-baseline', reason: strategy.reason, evidence: evidence ?? result.pipeline.analysis,
+  const fusion = { version: 2, strategy: strategy.sampler ?? 'v2-baseline', reason: strategy.reason, ...(contourBase ? {contourBaseSampler:contourBase.sampler ?? 'v2-baseline'} : {}), evidence: evidence ?? result.pipeline.analysis,
     policy: strategy.policy ?? null, sourceSizeFallback:strategy.sourceSizeFallback ?? null, scope: flatRegionFusion?.enabled ? 'sampling-and-flat-interior-fusion' : 'sampling-only', ...(flatRegionFusion ? {flatRegionFusion} : {}), legacyOptimization: false };
   return { ...result, fusion, pipeline: { ...result.pipeline, fusion }, diagnostics: { ...result.diagnostics, localFusion: fusion } };
 }

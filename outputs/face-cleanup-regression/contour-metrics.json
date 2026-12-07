@@ -1,0 +1,22 @@
+{
+  "before": {
+    "chin": {
+      "referenceCells": 139,
+      "oneCellToleranceRecall": 0.95
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "oneCellToleranceRecall": 0.956
+    }
+  },
+  "after": {
+    "chin": {
+      "referenceCells": 139,
+      "oneCellToleranceRecall": 0.957
+    },
+    "mouth": {
+      "referenceCells": 45,
+      "oneCellToleranceRecall": 0.956
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "before": {
+    "face_inner": {
+      "cells": 713,
+      "nonDominantCells": 104,
+      "colors": 4
+    },
+    "neck_light": {
+      "cells": 504,
+      "nonDominantCells": 298,
+      "colors": 5
+    },
+    "background_inner": {
+      "cells": 1710,
+      "nonDominantCells": 24,
+      "colors": 3
+    },
+    "shirt": {
+      "cells": 216,
+      "nonDominantCells": 123,
+      "colors": 12
+    }
+  },
+  "after": {
+    "face_inner": {
+      "cells": 713,
+      "nonDominantCells": 8,
+      "colors": 3
+    },
+    "neck_light": {
+      "cells": 504,
+      "nonDominantCells": 296,
+      "colors": 5
+    },
+    "background_inner": {
+      "cells": 1710,
+      "nonDominantCells": 2,
+      "colors": 2
+    },
+    "shirt": {
+      "cells": 216,
+      "nonDominantCells": 132,
+      "colors": 11
+    }
+  }
+}

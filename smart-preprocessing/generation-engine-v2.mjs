@@ -335,13 +335,19 @@ export function generateV2({ source, width, height, palette, options = {}, lab =
   const tSampling = performance.now();
   const samplingPreset = options.preset || "photo";
   if (typeof options.experimentalSampler === 'string' && options.experimentalSampler.startsWith('fusion-') && !isLocalFusionSampler(options.experimentalSampler)) throw new RangeError(`Unknown local fusion sampler: ${options.experimentalSampler}`);
+  const standardSample = () => cfg.sampling === SamplingMode.AUTO
+    ? sampleGridAdaptive(samplingSource, width, height, { preset: samplingPreset, autoProfile: samplingPreset === "auto", ...samplingConfig })
+    : sampleGrid(samplingSource, width, height, { mode: cfg.sampling, ...samplingConfig });
+  const contourBase = options.experimentalSampler === 'fusion-contour-lines'
+    ? isLocalFusionSampler(options.contourBaseSampler) && options.contourBaseSampler !== 'fusion-contour-lines'
+      ? sampleGridLocalFusion(samplingSource, width, height, options.contourBaseSampler, samplingConfig)
+      : standardSample()
+    : null;
   const sampled = options.experimentalSampler === "perceptual-v3"
     ? sampleGridPerceptualV3(samplingSource, width, height)
     : isLocalFusionSampler(options.experimentalSampler)
-    ? sampleGridLocalFusion(samplingSource, width, height, options.experimentalSampler, samplingConfig)
-    : cfg.sampling === SamplingMode.AUTO
-    ? sampleGridAdaptive(samplingSource, width, height, { preset: samplingPreset, autoProfile: samplingPreset === "auto", ...samplingConfig })
-    : sampleGrid(samplingSource, width, height, { mode: cfg.sampling, ...samplingConfig });
+    ? sampleGridLocalFusion(samplingSource, width, height, options.experimentalSampler, samplingConfig, { baseSampled: contourBase, cleanFlatInterior: options.contourFlatCleanup === true })
+    : standardSample();
   timing.sampling = Math.round(performance.now() - tSampling);
   // Match Hon-Wong's post-sampling adjustment stage. Never feed adjusted output
   // into a later evaluation or alter sampler caches / original feature evidence.

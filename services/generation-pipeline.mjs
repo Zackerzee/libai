@@ -118,7 +118,7 @@ export function runGenerationPipeline({ image, mode = "auto", size, palette, max
   // `labCandidate` 必须**从 overrides 里摘掉**再往下走。`toEngineOptions` 只挑
   // 声明过的字段，理论上会丢掉它；但「理论上会丢掉」正是那种会在某次重构后
   // 变成「悄悄漏进引擎选项」的东西 —— 显式摘掉，让它是**结构上不可能**。
-  const { labCandidate, localFusionSampler, sourceAdjustments, ...engineOverrides } = (overrides && typeof overrides === "object") ? overrides : {};
+  const { labCandidate, localFusionSampler, contourBaseSampler, contourFlatCleanup, sourceAdjustments, ...engineOverrides } = (overrides && typeof overrides === "object") ? overrides : {};
   // 阶段 3：背景处理三模式 → 引擎选项。**翻译必须发生在 profile 合并之前**：
   // 模式档案里 beginner 的 autoBackground 是 true，而用户的背景模式选择
   // （如 transparent）必须能盖过它 —— normalizeModeOverrides 正是靠
@@ -166,6 +166,7 @@ export function runGenerationPipeline({ image, mode = "auto", size, palette, max
   }
   if (inspect === true) options.inspector = true;
   if (selectedSampler === "perceptual-v3" || isLocalFusionSampler(selectedSampler)) options.experimentalSampler = selectedSampler;
+  if (selectedSampler === 'fusion-contour-lines') { options.contourBaseSampler = contourBaseSampler ?? null; options.contourFlatCleanup = contourFlatCleanup === true; }
   const result = generateV2({ source: image, width: size.width, height: size.height, palette, options, lab: activeLab });
   return {
     ...result,

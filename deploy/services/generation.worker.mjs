@@ -30,8 +30,8 @@ let latestGeneration = 0;
 function needsFullFixer(request) {
   if (request?.overrides?.localFusionEnabled !== true) return false;
   const sampler = request.overrides.localFusionSampler ?? 'auto';
-  if (sampler !== 'auto') return sampler === 'fusion-pixel-art-fixer';
-  const strategy = selectLocalFusionStrategy(analyzeLocalFusionEvidence(request.image), sampler);
+  if (sampler !== 'auto' && sampler !== 'fusion-contour-lines') return sampler === 'fusion-pixel-art-fixer';
+  const strategy = selectLocalFusionStrategy(analyzeLocalFusionEvidence(request.image), 'auto');
   return boundAutomaticFusionStrategy(strategy, request.image).sampler === 'fusion-pixel-art-fixer';
 }
 

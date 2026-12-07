@@ -2,9 +2,10 @@ import { recommendContourSize } from '../services/automatic-generation-size.mjs'
 import { downsample } from '../src/algorithms/pindou-full/quantize.mjs';
 
 // Source-derived ridge sampling. Palette matching stays in the existing engine.
-export function sampleContourLines(source, width, height, { strokeWidth = recommendContourSize(source)?.evidence?.strokeWidth || 1 } = {}) {
+export function sampleContourLines(source, width, height, { strokeWidth = recommendContourSize(source)?.evidence?.strokeWidth || 1, baseRgba = null } = {}) {
   const { width: sw, height: sh, data } = source;
-  const rgba = downsample(data, sw, sh, width, height, 'nearest', 1);
+  if (baseRgba && baseRgba.length !== width * height * 4) throw new TypeError('细线底图尺寸无效');
+  const rgba = baseRgba ? baseRgba.slice() : downsample(data, sw, sh, width, height, 'nearest', 1);
   const mask = new Uint8Array(width * height);
   const colors = new Uint8ClampedArray(width * height * 3);
   const sideColors = new Uint8ClampedArray(width * height * 3);
@@ -110,5 +111,5 @@ export function sampleContourLines(source, width, height, { strokeWidth = recomm
     rgba[i*4] = colors[i*3]; rgba[i*4+1] = colors[i*3+1]; rgba[i*4+2] = colors[i*3+2]; rgba[i*4+3] = 255;
     ridgeCells++;
   }
-  return { rgba, diagnostics: { sourceRuns, ridgeCells, thinningRounds: rounds } };
+  return { rgba, diagnostics: { sourceRuns, ridgeCells, thinningRounds: rounds, baseSampling: baseRgba ? 'existing-sampler' : 'nearest' } };
 }

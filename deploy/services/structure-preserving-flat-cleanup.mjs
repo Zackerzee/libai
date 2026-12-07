@@ -170,3 +170,88 @@ export function planStructurePreservingFusion(grid, candidate, {
     darkLightness, highlightLightness, highlightChroma, maxLightnessSpan, flatDeltaE, maxDeltaE,
     policy:'flat-interior-candidate-only' } };
 }
+
+/** Remove quantization specks only where the original source proves a flat interior.
+ * A bright output cell is not automatically a real highlight: the original
+ * footprint must contain a contrast change before it receives that protection.
+ */
+export function sourceFlatCellMask(source, width, height, maxSourceSpan = 32) {
+  const { width: sw, height: sh, data } = source || {};
+  const mask = new Uint8Array(width * height);
+  if (!width || !height || !data || data.length !== sw * sh * 4) return mask;
+  const minima = new Uint8Array(width * height * 3).fill(255);
+  const maxima = new Uint8Array(width * height * 3);
+  const visible = new Uint8Array(width * height);
+  for (let sy = 0; sy < sh; sy++) for (let sx = 0; sx < sw; sx++) {
+    const at = (sy * sw + sx) * 4;
+    const cell = Math.min(height - 1, Math.floor(sy * height / sh)) * width + Math.min(width - 1, Math.floor(sx * width / sw));
+    if (data[at + 3] < 128) { visible[cell] = 2; continue; }
+    if (!visible[cell]) visible[cell] = 1;
+    for (let c = 0; c < 3; c++) {
+      minima[cell * 3 + c] = Math.min(minima[cell * 3 + c], data[at + c]);
+      maxima[cell * 3 + c] = Math.max(maxima[cell * 3 + c], data[at + c]);
+    }
+  }
+  for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+    let flat = true;
+    for (let c = 0; c < 3 && flat; c++) {
+      let low = 255, high = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const cell = (y + dy) * width + x + dx;
+        if (visible[cell] !== 1) { flat = false; break; }
+        low = Math.min(low, minima[cell * 3 + c]);
+        high = Math.max(high, maxima[cell * 3 + c]);
+      }
+      if (high - low > maxSourceSpan) flat = false;
+    }
+    if (flat) mask[y * width + x] = 1;
+  }
+  return mask;
+}
+
+export function planSourceFlatCleanup(grid, source, { maxSourceSpan = 32, maxDeltaE = 12, isProtected = () => false } = {}) {
+  const height = grid.length;
+  const width = grid[0]?.length || 0;
+  const { width: sw, height: sh, data } = source || {};
+  if (!width || !height || !data || data.length !== sw * sh * 4) return { changes: [], diagnostics: { changed: 0, reason: 'no-source' } };
+  const sourceFlat = sourceFlatCellMask(source, width, height, maxSourceSpan);
+  const labs = new Map();
+  const distances = new Map();
+  const labOf = color => {
+    const id = paletteIdOf(color);
+    if (!labs.has(id)) labs.set(id, rgbToLab(color.rgb));
+    return labs.get(id);
+  };
+  const distance = (left, right) => {
+    const key = [paletteIdOf(left), paletteIdOf(right)].sort().join('|');
+    if (!distances.has(key)) distances.set(key, deltaE2000(labOf(left), labOf(right)));
+    return distances.get(key);
+  };
+  const changes = [];
+  let eligible = 0;
+  for (let y = 2; y < height - 2; y++) for (let x = 2; x < width - 2; x++) {
+    const before = grid[y][x];
+    if (!before || labOf(before)[0] <= 45 || isProtected(x, y)) continue;
+    if (!sourceFlat[y * width + x]) continue;
+    eligible++;
+    const votes = new Map();
+    let valid = true;
+    let winner = null;
+    for (let dy = -2; dy <= 2 && valid; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const color = grid[y + dy][x + dx];
+      if (!color || labOf(color)[0] <= 45 || distance(before, color) > maxDeltaE) {
+        valid = false;
+        break;
+      }
+      const id = paletteIdOf(color);
+      const vote = votes.get(id) || { color, count: 0 };
+      vote.count++;
+      votes.set(id, vote);
+      if (!winner || vote.count > winner.count) winner = vote;
+    }
+    if (valid && winner.count >= 15 && paletteIdOf(winner.color) !== paletteIdOf(before)) {
+      changes.push({ x, y, before, after: winner.color });
+    }
+  }
+  return { changes, diagnostics: { algorithm: 'source-confirmed-flat-cleanup-v1', changed: changes.length, eligible, maxSourceSpan, maxDeltaE } };
+}
