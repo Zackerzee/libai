@@ -5,7 +5,7 @@ import { planCreativeMerge } from "../services/creative-merge-plan.mjs";
 import { mountCelShadingPanel } from "./cel-shading-panel.mjs";
 import { createImportPreviewController } from "./import-preview-controller.mjs";
 import { mountCreativeTilesPanel } from "./creative-tiles-panel.mjs";
-import { mountCreativeStagesPanel } from "./creative-stages-panel.mjs";
+import { createBlankStageSnapshot, mountCreativeStagesPanel } from "./creative-stages-panel.mjs";
 import { composeCreativeGrid } from "../services/creative-composition.mjs";
 import { mountCreativeObjectsPanel } from "./creative-objects-panel.mjs";
 import { mountCreativeRampPanel } from "./creative-ramp-panel.mjs";
@@ -215,16 +215,13 @@ export function mountWorkspace(bridge) {
     importView.querySelector("#ws-blank-width").value=width;
     importView.querySelector("#ws-blank-height").value=height;
   });
-  importView.querySelector("#ws-blank-start").addEventListener("click", () => {
-    bridge.createBlankCanvas?.({
-      width:importView.querySelector("#ws-blank-width").value,
-      height:importView.querySelector("#ws-blank-height").value,
-    });
-    const result=bridge.getResult();
-    if (result?.sourceName==="blank-board" && result.grid?.length) {
-      syncLegacy(result);
-      activateBlankCanvas();
-    }
+  importView.querySelector("#ws-blank-start").addEventListener("click", async () => {
+    try {
+      await createBlankCanvasDocument({
+        width: importView.querySelector("#ws-blank-width").value,
+        height: importView.querySelector("#ws-blank-height").value,
+      });
+    } catch (error) { notify(error.message); }
   });
   const canvas = document.createElement("section"); canvas.className = "ws-canvas-area"; canvas.id = "ws-canvas-area";
   canvas.innerHTML = `<div class="ws-canvas-well" id="ws-canvas-well" role="img" aria-label="当前拼豆作品画布"><div class="ws-canvas-layers" id="ws-canvas-layers"></div><canvas id="ws-source-canvas" class="ws-source-canvas" aria-label="原图裁剪画布" hidden></canvas></div><div class="ws-canvas-stats" id="ws-canvas-stats"><span>已使用颜色</span> <strong id="ws-stats-colors">0</strong> <span>种</span> <i aria-hidden="true">/</i> <strong id="ws-stats-beads">0</strong> <span>颗</span></div>
@@ -5769,6 +5766,14 @@ const features=[['生成尺寸','generation','ws-size-controls'],['画面调整 
     },
   });
   documentWorkbench.initialize();
+  const createBlankCanvasDocument = async options => {
+    const name = String(options?.name || '').trim() || `画布 ${documentWorkbench.getState().order.length + 1}`;
+    const snapshot = createBlankStageSnapshot(window.libmsStoreApi, window.libmsStore, { ...options, name });
+    const id = await documentWorkbench.addSnapshot(snapshot, name);
+    await documentWorkbench.activate(id);
+    activateBlankCanvas();
+    return id;
+  };
   const workspaceSaveStatus=document.createElement('p');workspaceSaveStatus.className='ws-note';workspaceSaveStatus.setAttribute('role','status');
   const workspaceAutosave=createWorkspaceAutosave({save:()=>documentWorkbench.save(),canSave:()=>documentWorkbench.isSaveApproved()&&!documentTransition&&!documentWorkbench.isBusy()&&!sizePointerDragging&&!pendingLiveSize&&!pendingGenerationSize&&!get().status.generating,onStatus:message=>{workspaceSaveStatus.textContent=message;}});
   documentWorkbench.getRecoveryInfo().then(info=>{if(info)workspaceSaveStatus.textContent=`发现上次保存的 ${info.count} 个作品，请点击“恢复作品库”；未确认前不会自动覆盖。`;}).catch(error=>{workspaceSaveStatus.textContent=error.message;});
@@ -5835,7 +5840,7 @@ const features=[['生成尺寸','generation','ws-size-controls'],['画面调整 
   mountCreativeTilesPanel({host:inspectorScroll,bridge,editorService,getSelection:()=>get().editor.selection,
     onStampTool:config=>{stampConfig=config;if(config){gridToolbar.setTool('select');store.setState({view:{mode:'pattern'}});}}});
   mountCelShadingPanel({host:inspectorScroll,bridge,getSelection:()=>get().editor.selection});
-  mountCreativeStagesPanel({host:inspectorScroll,workbench:documentWorkbench,bridge,notify,
+  mountCreativeStagesPanel({host:inspectorScroll,workbench:documentWorkbench,bridge,notify,createCanvas:createBlankCanvasDocument,subscribe:listener=>window.libmsStore.subscribe('documentState',listener),
     composeGrid:(grid,creative,snapshot)=>composeCreativeGrid(grid,creative,{palette:[...paletteColors(),...(snapshot.paletteState?.colors||[])],usedColors:snapshot.patternState.stats,locked:(x,y)=>snapshot.patternState.templateLockedMask?.[y]?.[x]===true,revision:gridRevision})});
   const schemesHost=document.createElement('div');left.append(schemesHost);
   const workspaceSchemes=createWorkspaceSchemes({store:window.libmsStore,workbench:documentWorkbench,
@@ -5908,6 +5913,7 @@ const features=[['生成尺寸','generation','ws-size-controls'],['画面调整 
     reused: false,
     disposeSections:()=>{sourcePickCandidates.destroy();originalPickRequest++;referencePickRequest++;dashedFrames.destroy();sliderControls.destroy();sectionDisclosures.forEach(disclosure=>disclosure.destroy());compactInspectorLayout.destroy();generationShortcuts.destroy();sourcePreprocessToolbar.destroy();fixedRamp.destroy();},
     disposeComparison:()=>{localAIBackground.dispose();gridRestoreController?.abort();multipleDetectionController?.abort();backgroundOptimization.dispose();unsubscribeSplitComparison();splitComparison.destroy();},
+    createBlankCanvas: createBlankCanvasDocument,
     openProjectFile: async (file) => {
       if (!file) return false;
       try {

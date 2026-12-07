@@ -1033,7 +1033,7 @@ workspaceLoadPromise = prepareWorkspaceModules()
 async function applyWorkspaceEntry(entry) {
   const controller = await loadWorkspaceOnce();
   if (entry.reason === "image-upload") return loadFile(entry.payload.file, entry.payload.preparation, null, entry.payload.uploadRevision, entry.payload.overwriteApproved);
-  if (entry.reason === "blank-canvas") return createBlankBoard(entry.payload);
+  if (entry.reason === "blank-canvas") return controller.createBlankCanvas(entry.payload);
   if (entry.reason === "open-project") return controller.openProjectFile?.(entry.payload.file);
   throw new Error(`未知工作台入口：${entry.reason}`);
 }

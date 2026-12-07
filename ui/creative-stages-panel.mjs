@@ -24,7 +24,7 @@ export function createBlankStageSnapshot(storeApi, currentStore, { width, height
   return captureDocumentSession(fresh);
 }
 
-export function mountCreativeStagesPanel({ host, workbench, bridge, composeGrid, notify = () => {} }) {
+export function mountCreativeStagesPanel({ host, workbench, bridge, composeGrid, subscribe = () => () => {}, createCanvas, notify = () => {} }) {
   const panel = document.createElement('details');
   panel.className = 'ws-step-card';
   panel.innerHTML = '<summary>多画布</summary><label class="ws-field">画布名称<input data-stage-name maxlength="80" placeholder="空白画布"></label><div class="ws-selection-actions"><label>宽<input type="number" min="1" max="5000" value="52" data-stage-width></label><label>高<input type="number" min="1" max="5000" value="52" data-stage-height></label><button type="button" data-stage-new>新建画布</button></div><div class="ws-source-buttons"><button type="button" data-stage-save>备份全部画布</button><button type="button" data-stage-load>导入画布备份</button></div><input type="file" accept=".json" hidden><div data-stage-list></div><button type="button" data-stage-export>导出所选画布 PNG</button><p role="status"></p>';
@@ -38,15 +38,28 @@ export function mountCreativeStagesPanel({ host, workbench, bridge, composeGrid,
       snapshot: id === state.activeId ? captureDocumentSession(window.libmsStore) : state.entries[id].snapshot,
     }));
   };
+  let knownIds = new Set();
   const render = () => {
     const selected = new Set([...list.querySelectorAll('input:checked')].map(input => input.value));
+    const state = workbench.getState();
     list.replaceChildren();
-    for (const entry of workbench.getState().order.map(id => ({id,...workbench.getState().entries[id]}))) {
-      const label = document.createElement('label'), input = document.createElement('input');
-      label.className = 'ws-switch-row'; input.type='checkbox'; input.value=entry.id;
-      input.checked = !selected.size || selected.has(entry.id);
-      label.append(input, document.createTextNode(entry.name)); list.append(label);
+    for (const id of state.order) {
+      const entry = state.entries[id];
+      const row = document.createElement('div'), input = document.createElement('input');
+      row.className = 'ws-switch-row';
+      input.type = 'checkbox'; input.value = id;
+      input.checked = !knownIds.has(id) || selected.has(id);
+      input.setAttribute('aria-label', `选择导出 ${entry.name}`);
+      const activate = document.createElement('button');
+      activate.type = 'button'; activate.dataset.stageActivate = id;
+      activate.textContent = `${entry.name}${id === state.activeId ? '（当前）' : ''}`;
+      activate.setAttribute('aria-current', String(id === state.activeId));
+      activate.classList.toggle('is-active', id === state.activeId);
+      activate.style.cssText = 'flex:1;text-align:left;overflow-wrap:anywhere';
+      row.append(input, activate); list.append(row);
     }
+    knownIds = new Set(state.order);
+    panel.querySelectorAll('button').forEach(button => button.disabled = busy);
   };
   const run = async operation => {
     if (busy) return; busy = true;
@@ -56,15 +69,25 @@ export function mountCreativeStagesPanel({ host, workbench, bridge, composeGrid,
     finally { busy = false; panel.querySelectorAll('button').forEach(button => button.disabled = false); }
   };
   panel.querySelector('[data-stage-new]').addEventListener('click', () => run(async () => {
-    const snapshot = createBlankStageSnapshot(window.libmsStoreApi, window.libmsStore, {
+    const options = {
       width: panel.querySelector('[data-stage-width]').value,
       height: panel.querySelector('[data-stage-height]').value,
       name: panel.querySelector('[data-stage-name]').value,
-    });
-    const id = await workbench.addSnapshot(snapshot, snapshot.documentState.name);
-    await workbench.activate(id);
+    };
+    if (createCanvas) await createCanvas(options);
+    else {
+      const snapshot = createBlankStageSnapshot(window.libmsStoreApi, window.libmsStore, options);
+      const id = await workbench.addSnapshot(snapshot, snapshot.documentState.name);
+      await workbench.activate(id);
+    }
     render();
   }));
+  list.addEventListener('click', event => {
+    const button = event.target.closest('[data-stage-activate]');
+    if (button) void run(async () => { await workbench.activate(button.dataset.stageActivate); render(); });
+  });
+  const unsubscribe = subscribe(render);
+  render();
   panel.addEventListener('toggle', () => { if(panel.open) render(); });
   panel.querySelector('[data-stage-save]').addEventListener('click', () => run(async () => {
     const value = {format:'libms-workspace',version:1,canvases:snapshots().map(({name,snapshot})=>({name,snapshot:encodeCompactValue(snapshot,{json:true})}))};
@@ -99,5 +122,5 @@ export function mountCreativeStagesPanel({ host, workbench, bridge, composeGrid,
       download(blob,safeName(entry.name)+'.png');
     }
   }));
-  return { panel, render, destroy(){panel.remove();} };
+  return { panel, render, destroy(){unsubscribe?.();panel.remove();} };
 }
