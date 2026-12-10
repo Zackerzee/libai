@@ -35,8 +35,8 @@ test('reference-only original picker works without uploaded source and restores 
   let click;
   const button={setAttribute(){},addEventListener(type,fn){click=fn;}};
   const store={subscribe(){},setState(patch){for(const k of Object.keys(patch))Object.assign(state[k],patch[k]);}};
-  new Function('document','$','bridge','store','get','buildActive','setWorkspaceMode','endDrag','window',code)(
-    {createElement:()=>button},()=>({after(){}}),{getResult:()=>({sourceUrl:''})},store,()=>state,()=>false,()=>{},()=>{},{addEventListener(){}});
+  new Function('document','$','bridge','store','get','buildActive','setWorkspaceMode','endDrag','window','uploadedReferenceUrl',code)(
+    {createElement:()=>button},()=>({after(){}}),{getResult:()=>({sourceUrl:''})},store,()=>state,()=>false,()=>{},()=>{},{addEventListener(){}},()=>state.reference.url);
   assert.equal(button.disabled,false); click();
   assert.equal(state.editor.tool,'reference-eyedropper'); assert.equal(state.reference.displayMode,'reference-only');
   assert.equal(state.reference.visible,true); assert.equal(state.reference.opacity,0);

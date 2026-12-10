@@ -305,7 +305,7 @@
 
     /** 参考图叠加层：projectStore.reference */
     referenceState: {
-      url: "", opacity: 40, fit: "contain", visible: false, useSource: false,
+      url: "", underlayUrl: "", underlayName: "", activeImage: "reference", opacity: 40, fit: "contain", visible: false, useSource: false,
       offsetX: 0, offsetY: 0, scale: 1, smoothing: "smooth", displayMode: "normal", adjusting: false,
     },
 

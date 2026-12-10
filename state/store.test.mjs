@@ -302,6 +302,9 @@ test("uiState / referenceState / documentState / statsState：Phase 3B 新增命
   assert.deepEqual(store.get("uiState"), { activePanel: "project", inspectorOpen: true, exportDrawerOpen: false });
   assert.deepEqual(store.get("referenceState"), {
     url: "",
+    underlayUrl: "",
+    underlayName: "",
+    activeImage: "reference",
     opacity: 40,
     fit: "contain",
     visible: false,

@@ -1,5 +1,5 @@
 const sourceDefaults = () => ({dataUrl:'',processedDataUrl:'',name:'',naturalWidth:0,naturalHeight:0});
-const referenceDefaults = () => ({url:'',opacity:40,fit:'contain',visible:false,useSource:false,offsetX:0,offsetY:0,scale:1,smoothing:'smooth',displayMode:'normal',adjusting:false});
+const referenceDefaults = () => ({url:'',underlayUrl:'',underlayName:'',activeImage:'reference',opacity:40,fit:'contain',visible:false,useSource:false,offsetX:0,offsetY:0,scale:1,smoothing:'smooth',displayMode:'normal',adjusting:false});
 const transformDefaults = () => ({crop:null,cropRatio:'free',rotation:0,flipX:false,flipY:false,brightness:0,contrast:0,saturation:0,hue:0,gamma:1,sharpen:0,expand:{top:0,bottom:0,left:0,right:0},background:'#ffffff'});
 const fail = () => {throw new TypeError('工程原图或参考图数据无效');};
 const object = value => value && typeof value==='object' && !Array.isArray(value);
@@ -57,6 +57,9 @@ export function decodeProjectImages(value) {
     reference.url=from==='raw'?source.dataUrl:source.processedDataUrl;
     if(!reference.url||r.url)fail();
   }else reference.url=image(r.url);
+  reference.underlayUrl=image(r.underlayUrl);
+  reference.underlayName=text(r.underlayName);
+  reference.activeImage=choice(r.activeImage,['reference','underlay'],'reference');
   reference.opacity=number(r.opacity,40);if(reference.opacity<0||reference.opacity>100)fail();
   reference.offsetX=number(r.offsetX,0);reference.offsetY=number(r.offsetY,0);
   reference.scale=number(r.scale,1);if(reference.scale<=0)fail();

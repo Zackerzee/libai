@@ -9037,7 +9037,7 @@ window.LibmsWorkspaceBridge = {
   },
   buildProjectJson() {
     if (!state.grid.length) throw new Error("请先生成图纸");
-    if (!window.LibmsProjectImages && (state.sourceDataUrl || window.libmsStore?.get("referenceState", "url"))) {
+    if (!window.LibmsProjectImages && (state.sourceDataUrl || window.libmsStore?.get("referenceState", "url") || window.libmsStore?.get("referenceState", "underlayUrl"))) {
       throw new Error("参考图保存模块尚未加载，请稍后重试");
     }
     return {
@@ -9175,7 +9175,7 @@ window.LibmsWorkspaceBridge = {
       if (projectImages.source.dataUrl && projectImages.source.name) state.sourceName = projectImages.source.name;
       globalThis.window?.libmsStore?.patchState?.("referenceState", projectImages.reference);
     } else {
-      globalThis.window?.libmsStore?.patchState?.("referenceState", {url:"",useSource:false,visible:false,adjusting:false});
+      globalThis.window?.libmsStore?.patchState?.("referenceState", {url:"",underlayUrl:"",underlayName:"",activeImage:"reference",useSource:false,visible:false,adjusting:false});
     }
     // 结构化工程里的 canvas.width/height 是**绝对权威**：文件说 222×295，那就是 222×295。
     // 不经过 generationLongEdge、不经过裁剪比例、不经过像素倍数，也不接受 104 默认值。

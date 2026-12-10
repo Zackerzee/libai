@@ -1,3 +1,5 @@
+import { resolveReferenceImage } from '../services/reference-underlay.mjs';
+import { mountReferenceUnderlayPanel } from './reference-underlay-panel.mjs';
 import { analyzePixelGrid } from '../services/pixel-grid-client.mjs';
 import { mountLocalAIBackgroundPanel } from './local-ai-background-panel.mjs';
 import { buildBeadRamp } from '../services/bead-gradient.mjs';
@@ -1396,7 +1398,11 @@ const steps=new Map(stepSpecs.map(([number,label],index)=>{const section=documen
     getTarget:()=>editorService.resolveColor($("#ws-current-color-target").value),
     targetInput:$("#ws-current-color-target"),localButton:$("#ws-selection-color-replace"),globalButton:$("#ws-current-color-replace"),
     isAvailable:()=>get().status.hasPattern&&!buildActive()&&get().view.mode!=="original"});
-  const effectiveReference=()=>{const s=get();return {...s.reference,url:s.reference.url||(s.reference.useSource!==false?s.source.image:"")};};
+  const effectiveReference = () => { const state = get(); return resolveReferenceImage(state.reference, state.source.image); };
+  const uploadedReferenceUrl = (state = get()) => {
+    const resolved = resolveReferenceImage(state.reference, state.source.image);
+    return resolved.isUnderlay ? resolved.url : state.reference.url || '';
+  };
   let brushShape = readEditorPreference("brushShape", "square") === "round" ? "round" : "square";
 let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinates=true,majorGridInterval=Math.max(3,Math.min(50,Number(readEditorPreference('majorGridInterval',5))||5));
   // 「主网格」只留勾选：间隔固定 5 格，输入框不再暴露（默认打开即可，不需要调）。
@@ -1441,9 +1447,9 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   let keyboardCompare = false;
   const displayedReference=()=>{
     const ref=effectiveReference();
-    return keyboardCompare&&get().reference.url?{...ref,visible:true,displayMode:'reference-only',adjusting:false}:ref;
+    return keyboardCompare&&uploadedReferenceUrl()?{...ref,visible:true,displayMode:'reference-only',adjusting:false}:ref;
   };
-  const renderer = createCanvasRenderer(layers, viewport, displayResult, () => ({...get().view,showMajorGrid,showCoordinates,majorGridInterval,...(keyboardCompare ? { mode: get().reference.url ? 'pattern' : 'original' } : mirrorEditingPreview() ? { mode: 'pattern' } : {})}), () => (mirrorEditingPreview()?{brushShape}:({...get().editor,brushShape,colorHoverPreview:cellColorPopover.getPreview(),localRecolorPreview:getLocalRecolorPreview(),previewSelectedCell:get().editor.selectedCell,...(cellColorPopover.isOpen()?{selectedCell:null}:{}),dwellRing})), () => keyboardCompare&&get().reference.url?displayedReference():!mirrorEditingPreview()?effectiveReference():{visible:false}, (code) => editorService.resolveColor(code), () => previewMirror()==='none'?resolveDiagnosticOverlayIssues({visible:diagnosticOverlayVisible,issues:diagnosticOverlayIssues,inspection:inspectionState}):[], () => previewMirror()==='none'?repairPreview:null,()=>splitComparison?.getState());
+  const renderer = createCanvasRenderer(layers, viewport, displayResult, () => ({...get().view,showMajorGrid,showCoordinates,majorGridInterval,...(keyboardCompare ? { mode: uploadedReferenceUrl() ? 'pattern' : 'original' } : mirrorEditingPreview() ? { mode: 'pattern' } : {})}), () => (mirrorEditingPreview()?{brushShape}:({...get().editor,brushShape,colorHoverPreview:cellColorPopover.getPreview(),localRecolorPreview:getLocalRecolorPreview(),previewSelectedCell:get().editor.selectedCell,...(cellColorPopover.isOpen()?{selectedCell:null}:{}),dwellRing})), () => keyboardCompare&&uploadedReferenceUrl()?displayedReference():!mirrorEditingPreview()?effectiveReference():{visible:false}, (code) => editorService.resolveColor(code), () => previewMirror()==='none'?resolveDiagnosticOverlayIssues({visible:diagnosticOverlayVisible,issues:diagnosticOverlayIssues,inspection:inspectionState}):[], () => previewMirror()==='none'?repairPreview:null,()=>splitComparison?.getState());
   const importPreview=createImportPreviewController({host:layers,onVisible:()=>{
     $('#ws-canvas-hint').textContent='快速预览，正在完善图纸';
   }});
@@ -1753,7 +1759,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   const quickReferencePick = event => {
     clearDwell();
     const ref=effectiveReference();
-    if(keyboardCompare&&get().reference?.url)sampleIndependentReference(point(event));
+    if(keyboardCompare&&uploadedReferenceUrl())sampleIndependentReference(point(event));
     else if(keyboardCompare)pickDisplayedOriginal(sourcePickPoint(event),true,point(event));
     else if(get().ui.activePanel!=='source'&&ref.url&&ref.visible!==false&&ref.displayMode!=='grid-only')sampleIndependentReference(point(event));
     else if(bridge.getResult().sourceUrl||get().ui.activePanel==='source')pickDisplayedOriginal(sourcePickPoint(event),true,point(event));
@@ -1764,7 +1770,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     const handled=referencePointerGesture&&Math.abs(event.clientX-referencePointerGesture.x)<3&&Math.abs(event.clientY-referencePointerGesture.y)<3&&Date.now()-referencePointerGesture.time<2000;
     referencePointerGesture=null;
     if(handled){event.preventDefault();return;}
-    if(keyboardCompare&&get().reference?.url){event.preventDefault();sampleIndependentReference(point(event));return;}
+    if(keyboardCompare&&uploadedReferenceUrl()){event.preventDefault();sampleIndependentReference(point(event));return;}
     if (event.shiftKey) {
       event.preventDefault();
       quickReferencePick(event);
@@ -1777,7 +1783,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     else pickCurrentColor(paletteIdOf(color));
   });
   well.addEventListener('pointermove', event => {
-    well.classList.toggle('ws-color-pickable', !event.target.closest('button,input,select,.ws-cell-color-popover') && Boolean(keyboardCompare&&get().reference.url || sourcePickPoint(event) || canvasPickColor(event)));
+    well.classList.toggle('ws-color-pickable', !event.target.closest('button,input,select,.ws-cell-color-popover') && Boolean(keyboardCompare&&uploadedReferenceUrl() || sourcePickPoint(event) || canvasPickColor(event)));
   });
   well.addEventListener('pointerleave', () => { well.classList.remove('ws-color-pickable'); clearDwell(); });
   let drag = null, lassoTaskVersion = 0;
@@ -3645,12 +3651,16 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   //   hasReferenceImage = 两者任一 —— 「对照」是否可用的总闸（也是「点击即上传」的闸门）。
   // 三个都不能用 status.hasSource：导入 .pixler/JSON 工程时它同样为 true，但那种情况
   // 既没有参考图也没有原图，正是「对照」该变成上传入口的场景。
-  const hasReference = (state = get()) => Boolean(state.reference.url);
+  const hasReference = (state = get()) => Boolean(uploadedReferenceUrl(state));
   const hasSourceImage = (state = get()) => Boolean(state.source.image);
   const hasReferenceImage = (state = get()) => hasReference(state) || hasSourceImage(state);
   const referenceInput = $("#ws-ref-file");
   const syncReferenceUi = (state = get()) => {
     const hasRef = hasReference(state);
+    const imageLabel = resolveReferenceImage(state.reference, state.source.image).isUnderlay ? "垫图" : "参考图";
+    if (refOpacityField?.firstChild?.nodeType === 3) refOpacityField.firstChild.textContent = imageLabel;
+    const removeButton = $('#ws-ref-remove');
+    if (removeButton) { removeButton.title = `移除${imageLabel}`; removeButton.setAttribute('aria-label', `移除${imageLabel}`); }
     $("#ws-ref-fit").value = state.reference.fit;
     $("#ws-ref-opacity").value = String(state.reference.opacity);
     $("#ws-ref-opacity-value").textContent = `${state.reference.opacity}%`;
@@ -3666,8 +3676,8 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
       const uploadEntry=!hasReferenceImage(state);
       compareButton.textContent=uploadEntry?"上传参考图":"对照";
       compareButton.classList.toggle("is-upload-entry",uploadEntry);
-      const pointerHint=uploadEntry?"选择照片作为参考图":(hasRef?"按住临时只看参考图":"按住临时看原图");
-      const hint = hasReferenceImage(state) ? pointerHint + `，按住空格查看${hasRef?"参考图":"原图"}，右键取色` : pointerHint;
+      const pointerHint=uploadEntry?"选择照片作为参考图":(hasRef?`按住临时只看${imageLabel}`:"按住临时看原图");
+      const hint = hasReferenceImage(state) ? pointerHint + `，按住空格查看${hasRef?imageLabel:"原图"}，右键取色` : pointerHint;
       compareButton.title=hint;compareButton.setAttribute("aria-label",hint);
     }
     $("#ws-ref-visible").checked = state.reference.visible !== false;
@@ -3676,6 +3686,22 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     $("#ws-ref-adjust").textContent=state.reference.adjusting?"完成调整":"调整位置";
     ["#ws-ref-clear", "#ws-ref-fit", "#ws-ref-opacity", "#ws-ref-visible","#ws-ref-display","#ws-ref-smoothing","#ws-ref-scale","#ws-ref-adjust","#ws-ref-reset"].forEach((selector) => { $(selector).disabled = !hasReferenceImage(state); });
   };
+  const underlayHost = document.createElement('div');
+  underlayHost.className = 'ws-underlay-controls';
+  underlayHost.style.cssText = 'display:flex;align-items:center;flex:0 0 auto';
+  $('#ws-compare').parentElement.append(underlayHost);
+  const underlayPanel = mountReferenceUnderlayPanel({
+    host: underlayHost,
+    getReference: () => get().reference,
+    getSourceUrl: () => get().source.image,
+    getDocumentKey: () => bridge.getWorkbenchDocumentKey?.(),
+    hasCanvas: () => Boolean(bridge.getResult().grid?.length),
+    patchReference: reference => store.setState({reference,view:{mode:'pattern'},status:{dirty:true}}),
+    subscribe: listener => {
+      const unsubscribers = ['referenceState', 'documentState', 'statusState'].map(namespace => window.libmsStore.subscribe(namespace, listener));
+      return () => unsubscribers.forEach(unsubscribe => unsubscribe());
+    },
+  });
   $("#ws-ref-pick").addEventListener("click", () => referenceInput.click());
   let referenceUploadRevision=0;
   referenceInput.addEventListener("change", () => {
@@ -3684,13 +3710,20 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (!file) return;
     const request=++referenceUploadRevision,documentKey=bridge.getWorkbenchDocumentKey?.();
     const reader = new FileReader();
-    reader.onload = () => {if(request!==referenceUploadRevision||documentKey!==bridge.getWorkbenchDocumentKey?.())return;store.setState({ reference: { url: String(reader.result || ""),useSource:false,visible:true,fit:"contain",offsetX:0,offsetY:0,scale:1 } });};
+    reader.onload = () => {if(request!==referenceUploadRevision||documentKey!==bridge.getWorkbenchDocumentKey?.())return;store.setState({ reference: { url: String(reader.result || ""),useSource:false,activeImage:"reference",visible:true,fit:"contain",offsetX:0,offsetY:0,scale:1 } });};
     reader.onerror=()=>{if(request===referenceUploadRevision&&documentKey===bridge.getWorkbenchDocumentKey?.())notify("参考图读取失败，请重新选择图片");};
     reader.readAsDataURL(file);
   });
   // 参考图的两个出口都收敛到「对照」附近：底栏「对照」是唯一入口，右栏透明度条上的「×」是出口。
   // 顺手把 displayMode 复位成 normal —— 否则在「只看参考图」状态下删掉参考图会卡在空画布。
-  const clearReference = () => {referenceUploadRevision++;store.setState({ reference: { url:"",useSource:false,visible:false,adjusting:false,displayMode:"normal" } });};
+  const clearReference = () => {
+    underlayPanel.cancel();
+    referenceUploadRevision++;
+    const reference = get().reference;
+    store.setState({reference: reference.activeImage === 'underlay' && reference.underlayUrl
+      ? {underlayUrl:'',underlayName:'',activeImage:'reference',visible:Boolean(reference.url),adjusting:false,displayMode:'normal'}
+      : {url:'',useSource:false,activeImage:reference.underlayUrl ? 'underlay' : 'reference',visible:Boolean(reference.underlayUrl),adjusting:false,displayMode:'normal'}});
+  };
   $("#ws-ref-clear").addEventListener("click", clearReference);
   $("#ws-ref-remove")?.addEventListener("click", clearReference);
   $("#ws-ref-fit").addEventListener("change", (event) => store.setState({ reference: { fit: event.target.value } }));
@@ -3714,7 +3747,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   $("#ws-compare").addEventListener("click", () => { if (hasCompareArtwork()) return; referenceInput.click(); });
   $("#ws-ref-visible").addEventListener("change", (event) => store.setState({ reference: {
     visible: event.target.checked,
-    ...(event.target.checked && !get().reference.url ? { useSource: true } : {}),
+    ...(event.target.checked && !uploadedReferenceUrl() ? { useSource: true } : {}),
   } }));
 
   // .pixler = ZIP 封装的结构化项目文件。判定不只看后缀：再看 ZIP 签名 PK。
@@ -3860,7 +3893,7 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
   let originalPickRestore = null;
   let originalPickReturnToBuild = false;
   const syncOriginalPickButton = () => {
-    originalPickButton.disabled = !(bridge.getResult().sourceUrl || get().reference.url);
+    originalPickButton.disabled = !(bridge.getResult().sourceUrl || uploadedReferenceUrl());
     originalPickButton.setAttribute('aria-pressed', String(Boolean(originalPickRestore)));
     originalPickButton.textContent = originalPickRestore ? '结束取色' : '原图取色';
   };
@@ -3869,11 +3902,11 @@ let showMajorGrid=Boolean(readEditorPreference('majorGrid',true)),showCoordinate
     if (originalPickRestore) {
       const restore = originalPickRestore; originalPickRestore = null; store.setState(restore);
       if (originalPickReturnToBuild) { originalPickReturnToBuild = false; setWorkspaceMode('build'); }
-    } else if (bridge.getResult().sourceUrl || get().reference.url) {
+    } else if (bridge.getResult().sourceUrl || uploadedReferenceUrl()) {
       originalPickReturnToBuild = buildActive();
       if (originalPickReturnToBuild) setWorkspaceMode('edit');
       originalPickRestore = { view: { mode: get().view.mode }, editor: { tool: get().editor.tool }, ui: { activePanel: get().ui.activePanel }, reference: { adjusting: get().reference.adjusting, visible: get().reference.visible, displayMode: get().reference.displayMode } };
-      const useReference = Boolean(get().reference.url);
+      const useReference = Boolean(uploadedReferenceUrl());
       store.setState({ view: { mode: useReference ? 'pattern' : 'original' }, editor: { tool: useReference ? 'reference-eyedropper' : 'eyedropper' }, ui: { activePanel: 'edit' }, reference: { adjusting: false, ...(useReference ? { visible: true, displayMode: 'reference-only' } : {}) } });
     }
     syncOriginalPickButton();
@@ -5911,7 +5944,7 @@ const features=[['生成尺寸','generation','ws-size-controls'],['画面调整 
   return {
     mounted: true,
     reused: false,
-    disposeSections:()=>{sourcePickCandidates.destroy();originalPickRequest++;referencePickRequest++;dashedFrames.destroy();sliderControls.destroy();sectionDisclosures.forEach(disclosure=>disclosure.destroy());compactInspectorLayout.destroy();generationShortcuts.destroy();sourcePreprocessToolbar.destroy();fixedRamp.destroy();},
+    disposeSections:()=>{underlayPanel.destroy();sourcePickCandidates.destroy();originalPickRequest++;referencePickRequest++;dashedFrames.destroy();sliderControls.destroy();sectionDisclosures.forEach(disclosure=>disclosure.destroy());compactInspectorLayout.destroy();generationShortcuts.destroy();sourcePreprocessToolbar.destroy();fixedRamp.destroy();},
     disposeComparison:()=>{localAIBackground.dispose();gridRestoreController?.abort();multipleDetectionController?.abort();backgroundOptimization.dispose();unsubscribeSplitComparison();splitComparison.destroy();},
     createBlankCanvas: createBlankCanvasDocument,
     openProjectFile: async (file) => {
