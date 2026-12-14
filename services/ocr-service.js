@@ -135,7 +135,7 @@ export function toGray(imageData) {
  * 与参考实现的 prepareCrop 对齐：往内收 inset（避开色块边框与锯齿）、
  * 往外留 pad（避免笔画贴着裁剪边）。
  */
-export function cropBox(image, box, { inset = 0, padRatio = 0.12 } = {}) {
+export function cropBox(image, box, { inset = 0, padRatio = 0.12, isolateCell = false } = {}) {
   // 契约：box 是 {x0,y0,x1,y1}（左上角 + 右下角坐标），**不是** {x,y,width,height}。
   // 传错形状时下面每个算式都会得到 NaN，一路传到 new OffscreenCanvas(NaN, NaN)，
   // 抛出的却是「Value is not of type 'unsigned long'」—— 完全看不出问题在哪。
@@ -151,7 +151,7 @@ export function cropBox(image, box, { inset = 0, padRatio = 0.12 } = {}) {
   const y1 = Math.min(image.height, Math.ceil(by1) - step);
   const cropWidth = Math.max(1, x1 - x0);
   const cropHeight = Math.max(1, y1 - y0);
-  const pad = Math.max(2, Math.round(cropHeight * padRatio));
+  const pad = isolateCell ? 0 : Math.max(2, Math.round(cropHeight * padRatio));
   const left = Math.max(0, x0 - pad);
   const top = Math.max(0, y0 - pad);
   return {
@@ -279,13 +279,15 @@ export function createOcrService(options = {}) {
    * `source` 必须来自 `createCropSource`：一张图要识别几十个区域，逐次把整幅
    * ImageData 画进新 canvas 会成为主要开销，所以源画布只建一次、反复复用。
    */
-  async function recognizeBoxWork(source, box, { inset = 0, binarize: useBinarize = true, polarity = null, psm = 7, whitelist = LEGEND_WHITELIST } = {}) {
+  async function recognizeBoxWork(source, box, { inset = 0, isolateCell = false, binarize: useBinarize = true, polarity = null, psm = 7, whitelist = LEGEND_WHITELIST } = {}) {
     const version = epoch;
     const instance = await prepare();
     const assertCurrent = () => { if (version !== epoch) throw new Error("OCR 识别已取消"); };
     assertCurrent();
     pendingRecognition.timer = setTimeout(() => { void terminate(new Error("OCR 识别超时，请重试")); }, recognizeTimeoutMs);
-    const crop = cropBox(source, box, { inset });
+    // Legend recognition needs surrounding context. Grid labels must never
+    // include the neighbouring printed code or the dark border.
+    const crop = cropBox(source, box, { inset, isolateCell });
     const factor = scaleForHeight(crop.cropHeight);
     const targetWidth = Math.max(8, Math.round(crop.width * factor));
     const targetHeight = Math.max(8, Math.round(crop.height * factor));

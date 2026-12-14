@@ -23,8 +23,9 @@ import {
   preparePalette,
   topCandidates,
 } from "../vendor/bead-pattern/bead-pattern-core.js?v=20261016-pattern-import-1";
-import { createOcrService } from '../services/ocr-service.js';
-import { createPatternCellOcr } from '../services/pattern-cell-ocr.mjs';
+import { reviewPlan } from '../services/pattern-review.mjs';
+import { createOcrService } from '../services/ocr-service.js?v=20261214-pattern-import';
+import { createPatternCellOcr } from '../services/pattern-cell-ocr.mjs?v=20261214-pattern-import';
 
 /** 长边上限。再大的图对「格子才二十几像素」的图纸没有收益，只会拖慢采样。 */
 const MAX_SIDE = 1600;
@@ -114,6 +115,9 @@ function combPhase(means, cell) {
     for (let x = p; x < n; x += cell) score += spike[x];
     if (score > bestScore) { bestScore = score; best = p; }
   }
+  // A one-pixel stroke centred at x=0 can peak at step-1. On a full
+  // integer grid that phase would discard the first entire row/column.
+  if (cell >= 5 && n % cell === 0 && (best === cell - 1 || best === 1)) return 0;
   return best;
 }
 
@@ -264,6 +268,10 @@ export function cropToGrid(data, w, h, opts = {}) {
   const rowProj = axisMeans(data, w, h, "y");
   const phaseX = combPhase(colProj, cell);
   const phaseY = combPhase(rowProj, cell);
+  const aligned = (length, phase) => Math.abs(length - Math.round(length/cell)*cell) <= 1
+    && Math.min(phase, cell-phase) <= 1;
+  if (cell >= 5 && aligned(w,phaseX) && aligned(h,phaseY)
+      && !marginBand(colProj,cell,255) && !marginBand(rowProj,cell,255)) return null;
   const stats = cellMeans(data, w, h, cell, phaseX, phaseY);
   if (!stats) return null;
   const mode = modalMean(stats.means);
@@ -320,7 +328,7 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
   dialog.className = "ws-help-dialog ws-pattern-import";
   dialog.innerHTML = `
     <div class="ws-help-head"><strong>导入带色号的图纸</strong><button type="button" class="ws-help-close" data-pi-close aria-label="关闭">×</button></div>
-    <p class="ws-note">先按色块还原图纸。带印刷色号的格子可点击后进行单格文字校验；冲突由你确认，不自动换色。图片在本机识别，首次需联网下载识别引擎。</p>
+    <p class="ws-note">上传正面网格图，先核对行列。可批量校验印刷色号，优先检查相近色，冲突由你确认。图片仅在本机处理。</p>
     <div class="ws-pi-toolbar">
       <button type="button" class="ws-button ws-button-primary" data-pi-pick>选择图纸图片</button>
       <label><input type="checkbox" data-pi-autocrop checked>自动裁剪边框与图例</label>
@@ -340,6 +348,12 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
         </div>
       </div>
       <div class="ws-pi-side">
+        <div class="ws-pi-editor-actions">
+          <button type="button" class="ws-button" data-pi-batch>批量校验色号</button>
+          <button type="button" class="ws-button" data-pi-next>下一待确认格</button>
+        </div>
+        <div class="ws-note" role="status" data-pi-progress></div>
+        <button type="button" class="ws-button" data-pi-keep-all hidden>全部保留采样色</button>
         <div class="ws-pi-editor" data-pi-editor hidden></div>
         <div class="ws-pi-usage" data-pi-usage hidden></div>
       </div>
@@ -352,6 +366,8 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
 
   const $ = (selector) => dialog.querySelector(selector);
   const els = {
+    keepAll: $('[data-pi-keep-all]'),
+    batch: $('[data-pi-batch]'), next: $('[data-pi-next]'), progress: $('[data-pi-progress]'),
     pick: $("[data-pi-pick]"), autocrop: $("[data-pi-autocrop]"), adjust: $("[data-pi-adjust]"), whitebg: $("[data-pi-whitebg]"),
     cell: $("[data-pi-cell]"), reset: $("[data-pi-reset]"), status: $("[data-pi-status]"),
     body: $("[data-pi-body]"), canvas: $("[data-pi-canvas]"),
@@ -391,9 +407,11 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
   const paletteFingerprint = () => JSON.stringify(getPaletteColors().map(color => [color.paletteId ?? color.code, color.code, color.rgb, color.hex]));
   const currentContext = () => importIdentity === getImportIdentity() && paletteSignature === paletteFingerprint();
   const cancelOcr = () => {
+    const wasBusy = ocrBusy;
     ocrTicket++; ocrAbort?.abort(); ocrAbort = null; cellOcr?.cancel();
     if (ocrEngine) void ocrEngine.terminate().catch(() => {});
     ocrEngine = cellOcr = null; ocrBusy = false;
+    if (state.grid && dialog.open && !destroyed && wasBusy) renderSummary();
     els.confirm.disabled = state.busy || !state.grid;
   };
   const invalidate = () => {
@@ -515,9 +533,9 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     state.cellPx = px;
     const cw = cols * px, ch = rows * px;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    els.canvas.width = Math.round(Math.min(avail, cw) * dpr);
+    els.canvas.width = Math.round(cw * dpr);
     els.canvas.height = Math.round(ch * dpr);
-    els.canvas.style.width = `${Math.min(avail, cw)}px`;
+    els.canvas.style.width = `${cw}px`;
     els.canvas.style.height = `${ch}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -526,11 +544,7 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     ctx.fillRect(0, 0, cw, ch);
 
     const hexOf = paletteHexMap();
-    const uncertain = new Set((state.rec?.uncertain || []).map((u) => `${u.r},${u.c}`));
-    for (const [key, result] of state.ocrResults) {
-      if (result.status === 'agreed' || result.accepted) uncertain.delete(key);
-      else uncertain.add(key);
-    }
+    const uncertain = reviewPlan(state, 0).pending;
     const showText = px >= 15 && rows * cols <= 8000;
 
     for (let r = 0; r < rows; r++) {
@@ -593,6 +607,14 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
         const [r, c] = key.split(",").map(Number);
         const s = Math.max(3, Math.floor(px * 0.26));
         ctx.fillRect(c * px + px - s, r * px, s, s);
+      }
+    }
+    if (state.selected) {
+      const {r,c} = state.selected;
+      for (const [width, color] of [[4,'#fff'],[2,'#164dcc']]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.strokeRect(c*px, r*px, px, px);
       }
     }
   };
@@ -729,6 +751,8 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     invalidate(); const ticket = revision;
     state.ocrResults.clear();
     state.busy = true;
+    els.body.hidden = true;
+    els.editor.hidden = true;
     els.confirm.disabled = true;
     setStatus("识别中…");
 
@@ -738,7 +762,7 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
       try {
         if (!currentContext()) throw new Error('当前作品或色卡已改变，请重新打开图纸导入');
         let source = state.raw, sw = state.rawW, sh = state.rawH;
-        let crop = null;
+        let crop = !fromImage && els.autocrop.checked ? state.crop : null;
         // 手动框优先于自动裁剪：用户拖过的框就是最终口径（自动结果只是初值种子）。
         if (state.manual) {
           crop = state.manual;
@@ -809,12 +833,15 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     const rec = state.rec;
     if (!rec) return;
     const rows = state.grid.length, cols = state.grid[0].length;
-    const pending = new Set((rec.uncertain || []).filter(u => !state.edits.has(`${u.r},${u.c}`)).map(u => `${u.r},${u.c}`));
-    for (const [key, result] of state.ocrResults) {
-      if (result.status === 'agreed' || result.accepted) pending.delete(key); else pending.add(key);
-    }
+    const {pending, batch, remaining, conflicts, skipped} = reviewPlan(state);
     const openUncertain = pending.size;
-    const parts = [`${cols} × ${rows} 格`, `${rec.colorCount} 色`, `${rec.beadCount} 颗`];
+    els.keepAll.hidden = !conflicts || ocrBusy;
+    els.keepAll.textContent = `剩余 ${conflicts} 格全部保留采样色`;
+    els.next.disabled = !openUncertain || ocrBusy;
+    els.batch.disabled = !remaining && !ocrBusy;
+    els.batch.textContent = ocrBusy ? '停止校验' : remaining ? `批量校验色号（${batch.length} 格）` : '无待校验色号';
+    els.progress.textContent = `未校验 ${remaining} 格 · 需复核 ${conflicts} 格 · 未读清或卡外 ${skipped} 格（保留采样色）`;
+    const parts = [`${cols} × ${rows} 格`, `${state.colorCount} 色`, `${state.beadCount} 颗`];
     if (openUncertain) parts.push(`待确认 ${openUncertain} 格`);
     if (state.crop) {
       // 手动框没有 cropToGrid 的 removed 汇总，按 raw 尺寸现算，读数口径一致。
@@ -855,6 +882,7 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     if (!hit) return;
     if (ocrBusy) cancelOcr();
     state.selected = hit;
+    draw();
     renderEditor();
   });
 
@@ -1078,6 +1106,7 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     const reading = state.ocrResults.get(`${r},${c}`);
     const labels = { agreed: '文字与当前色号一致', conflict: '文字与当前色号冲突，请确认', unreadable: '文字模糊或置信度不足，保留当前色', unknown: '文字色号不在当前色卡，保留当前色' };
     rows.push(`<div class="ws-pi-kv"><span>位置</span><b>第 ${r + 1} 行，第 ${c + 1} 列</b></div>`);
+    rows.push(`<div class="ws-pi-kv"><span>当前色号</span><b>${code || '留空'}</b></div>`);
     if (sampled) rows.push(`<div class="ws-pi-kv"><span>采样色</span><b>${sampled}</b></div>`);
     if (assignment?.alt) {
       rows.push(`<div class="ws-pi-kv"><span>次优色号</span><b>${assignment.alt}</b></div>`);
@@ -1103,6 +1132,8 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     els.editor.hidden = false;
     const message = els.editor.querySelector('[data-pi-ocr-status]');
     if (message) message.textContent = reading ? `${labels[reading.status]}${reading.accepted ? '（已确认）' : ''}${reading.text ? `；读到：${reading.text.slice(0, 120)}` : ''}` : '没有印刷文字的纯色块无需校验；此操作不会自动修改格子。';
+    const adopt = els.editor.querySelector('[data-pi-ocr-apply]');
+    if (adopt) adopt.textContent = '采用文字色号 ' + (reading.code || reading.candidateCode);
     els.editor.querySelector('[data-pi-ocr]')?.addEventListener('click', () => { void recognizeSelectedCell(); });
     els.editor.querySelector('[data-pi-ocr-cancel]')?.addEventListener('click', () => { cancelOcr(); renderEditor(); });
     els.editor.querySelector('[data-pi-ocr-apply]')?.addEventListener('click', () => {
@@ -1123,24 +1154,87 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
   const recognizeSelectedCell = async () => {
     if (!state.selected || !state.pixelData || state.busy || ocrBusy) return;
     if (!currentContext()) { setStatus('当前作品或色卡已改变，请重新打开图纸导入', 'warn'); return; }
-    const { r, c } = state.selected, ticket = ++ocrTicket, imageRevision = revision;
-    ocrAbort = new AbortController();
-    ocrEngine ||= createOcr(); cellOcr ||= createPatternCellOcr({ ocr: ocrEngine });
-    ocrBusy = true; els.confirm.disabled = true; renderEditor();
-    setStatus('正在校验本格文字；首次需下载本地识别引擎，可随时取消。');
-    try {
-      const result = await cellOcr.recognize({ imageData: state.pixelData,
-        rec: { ...state.rec, grid: state.grid }, row: r, column: c,
-        palette: getPaletteColors(), signal: ocrAbort.signal });
-      if (destroyed || !dialog.open || ticket !== ocrTicket || imageRevision !== revision || !currentContext()) return;
-      state.ocrResults.set(`${r},${c}`, result);
-      draw(); renderSummary();
-    } catch (error) {
-      if (ticket === ocrTicket && dialog.open && error.name !== 'AbortError') setStatus('本格文字识别未完成，请检查网络或手动选色；当前图纸未修改。', 'warn');
-    } finally {
-      if (ticket === ocrTicket) { ocrBusy = false; ocrAbort = null; els.confirm.disabled = state.busy || !state.grid; renderEditor(); }
-    }
+    return checkCodes([state.selected], false);
   };
+
+  function nextPending() {
+    if (state.busy || ocrBusy || !state.grid || state.cropMode) return;
+    const {pending, conflicts} = reviewPlan(state, 0);
+    const keys = [...pending].slice(0, conflicts || pending.size);
+    if (!keys.length) return;
+    const index = keys.indexOf(state.selected?.r + ',' + state.selected?.c);
+    const [r,c] = keys[(index+1)%keys.length].split(',').map(Number);
+    state.selected = {r,c};
+    setView('beads');
+    renderEditor();
+    const box = els.canvas.parentElement;
+    box.scrollTop = (r+.5)*state.cellPx - box.clientHeight/2;
+    box.scrollLeft = (c+.5)*state.cellPx - box.clientWidth/2;
+    els.editor.parentElement.scrollTop = 0;
+  }
+  els.next.addEventListener('click', nextPending);
+  els.keepAll.addEventListener('click', () => {
+    if (state.busy || ocrBusy || !currentContext()) return;
+    for (const result of state.ocrResults.values()) {
+      if (!result.optional && result.status !== 'agreed') result.accepted = true;
+    }
+    draw();
+    renderSummary();
+    renderEditor();
+  });
+  els.batch.addEventListener('click', () => {
+    if (ocrBusy) { cancelOcr(); draw(); renderEditor(); return; }
+    if (!state.grid || state.busy || !currentContext()) return;
+    if (state.cropMode) { setStatus('请先完成裁剪调整', 'warn'); return; }
+    const cells = reviewPlan(state).batch.map(key => {
+      const [r,c] = key.split(',').map(Number);
+      return {r,c};
+    });
+    if (cells.length) void checkCodes(cells, true);
+  });
+
+  async function checkCodes(cells, batch) {
+    const ticket = ++ocrTicket, imageRevision = revision;
+    ocrAbort = new AbortController();
+    ocrBusy = true;
+    els.confirm.disabled = true;
+    renderEditor();
+    renderSummary();
+    const results = new Map();
+    try {
+      ocrEngine ||= createOcr();
+      cellOcr ||= createPatternCellOcr({ ocr: ocrEngine });
+      const palette = getPaletteColors();
+      for (const {r,c} of cells) {
+        els.progress.textContent = `正在校验 ${results.size+1} / ${cells.length}，首次加载可能稍慢`;
+        const result = await cellOcr.recognize({ imageData: state.pixelData,
+          rec: { ...state.rec, grid: state.grid }, row: r, column: c,
+          palette, signal: ocrAbort.signal });
+        if (destroyed || !dialog.open || ticket !== ocrTicket || imageRevision !== revision) return;
+        if (!currentContext()) throw new Error('context');
+        // Low confidence reads cannot overwrite a sample or block a whole batch.
+        results.set(r + ',' + c, {...result, optional: batch && ['unknown','unreadable'].includes(result.status)});
+      }
+      for (const [key, result] of results) state.ocrResults.set(key, result);
+    } catch (error) {
+      if (ticket === ocrTicket && dialog.open) {
+        cancelOcr();
+        renderEditor();
+        setStatus(currentContext() ? '校验未完成，本批结果未写入。请重试或手动选色。' : '作品或色卡已变化，请重新打开图纸识别。', 'warn');
+      }
+      return;
+    } finally {
+      if (ticket === ocrTicket) {
+        ocrBusy = false;
+        ocrAbort = null;
+        els.confirm.disabled = state.busy || !state.grid;
+        renderSummary();
+        draw();
+        renderEditor();
+      }
+    }
+    if (batch) nextPending();
+  }
 
   const renderUsage = () => {
     if (!state.grid) return;
@@ -1150,8 +1244,10 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
     }
     const hexOf = paletteHexMap();
     const list = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+    state.colorCount = tally.size;
+    state.beadCount = [...tally.values()].reduce((sum,n) => sum+n, 0);
     els.usage.innerHTML = `
-      <div class="ws-pi-usage-head">用量，${list.length} 色 / ${[...tally.values()].reduce((s, n) => s + n, 0)} 颗</div>
+      <div class="ws-pi-usage-head">用量，${list.length} 色 / ${state.beadCount} 颗</div>
       <div class="ws-pi-usage-list">${list.map(([code, count]) => `
         <div class="ws-pi-usage-row"><i style="background:${hexOf.get(code) || "#ccc"}"></i><b>${code}</b><span>${count} 颗</span></div>`).join("")}</div>`;
     els.usage.hidden = false;
@@ -1170,7 +1266,8 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
       if (!ok) return;
     }
     if (ticket !== revision || !dialog.open || !currentContext()) { setStatus('作品或色卡已改变，未导入', 'warn'); return; }
-    if ([...state.ocrResults.values()].some(result => result.status !== 'agreed' && !result.accepted)) {
+    if ([...state.ocrResults.values()].some(result => result.status !== 'agreed' && !result.accepted && !result.optional)) {
+      nextPending();
       setStatus('请先确认文字校验的待复核格：核对后采用文字色号，或保留当前色号。', 'warn'); return;
     }
     // 色号 → 当前色卡的颜色对象。认不出的色号落成空格，并如实告知，不静默丢弃。
@@ -1220,6 +1317,15 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
   els.sourceView.addEventListener("click", () => setView("source"));
   els.beadsView.addEventListener("click", () => setView("beads"));
   els.confirm.addEventListener("click", () => { void confirmImport().catch(error => setStatus(error.message || '导入失败，当前作品未修改', 'warn')); });
+  for (const type of ['paste', 'drop']) {
+    dialog.addEventListener(type, event => {
+      const files = (event.clipboardData || event.dataTransfer)?.files || [];
+      const file = [...files].find(item => item.type.startsWith('image/'));
+      if (type === 'drop' || file) event.preventDefault();
+      if (file && (!state.edits.size || window.confirm('替换图纸会清除本次复核修改，继续吗？'))) loadFile(file);
+    });
+  }
+  dialog.addEventListener('dragover', event => event.preventDefault());
   dialog.addEventListener('close', () => { invalidate(); });
   dialog.addEventListener("click", (event) => {
     if (event.target.closest("[data-pi-close]")) dialog.close();
@@ -1237,12 +1343,12 @@ export function createPatternImportPanel({ bridge, getPaletteColors, notify, ask
   window.addEventListener("resize", onResize);
 
   return {
-    open() {
+    open(file) {
       resetState();
       importIdentity = getImportIdentity(); paletteSignature = paletteFingerprint();
       // 容器可见后再算画布尺寸：dialog 关闭时是 display:none，clientWidth 会是 0。
       dialog.showModal();
-      fileInput.click();
+      if (file) loadFile(file); else fileInput.click();
     },
     close: () => dialog.close(),
     destroy() {

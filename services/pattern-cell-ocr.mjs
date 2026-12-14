@@ -1,6 +1,15 @@
-import { createCropSource } from './ocr-service.js';
+import { createCropSource } from './ocr-service.js?v=20261214-pattern-import';
 
 const normalizeCode = (value) => String(value ?? '').normalize('NFKC').toUpperCase().replace(/\s+/gu, '');
+// Many charts omit padding (A2 vs A02). Never guess between two codes.
+export function resolvePrintedCode(value, codes) {
+  if (codes.has(value)) return value;
+  const unpad = code => code.replace(/^([A-Z]+)0+(?=\d+$)/, '$1');
+  if (!/^[A-Z]+\d+$/.test(value)) return null;
+  const matches = [...codes].filter(code => unpad(code) === unpad(value));
+  return matches.length === 1 ? matches[0] : null;
+}
+
 const abortError = () => Object.assign(new Error('色号识别已取消'), { name: 'AbortError' });
 
 export function patternCellBox(imageData, rec, row, column) {
@@ -15,6 +24,10 @@ export function patternCellBox(imageData, rec, row, column) {
   // recognizePattern 的 offset 相对于传入识别器的图像，而不是上传原图。
   const box = { x0: x + Math.round(column * step), y0: y + Math.round(row * step),
     x1: x + Math.round((column + 1) * step), y1: y + Math.round((row + 1) * step) };
+  // The sampler rounds the grid extent to the nearest cell. A clipped
+  // final cell is valid when at least half of it is visible.
+  if (box.x1 - imageData.width <= step/2) box.x1 = Math.min(imageData.width, box.x1);
+  if (box.y1 - imageData.height <= step/2) box.y1 = Math.min(imageData.height, box.y1);
   if (box.x0 < 0 || box.y0 < 0 || box.x1 > imageData.width || box.y1 > imageData.height
       || box.x1 <= box.x0 || box.y1 <= box.y0) throw new Error('图纸格子超出识别图像范围');
   return box;
@@ -45,12 +58,12 @@ export function createPatternCellOcr({ ocr, createSource = createCropSource } = 
       const whitelist = [...new Set([...codes].join('').split(''))]
         .filter(char => /^[\x21-\x7e]$/u.test(char)).join('');
       if (!whitelist) throw new Error('当前色卡没有可校验的印刷色号');
-      const result = await ocr.recognizeBox(source, box, { inset, psm: 7, binarize: true, whitelist });
+      const result = await ocr.recognizeBox(source, box, { inset, isolateCell: true, psm: 7, binarize: true, whitelist });
       check();
       const text = String(result?.text ?? '');
       const confidence = Number(result?.confidence) || 0;
       const normalized = normalizeCode(text);
-      const code = codes.has(normalized) ? normalized : null;
+      const code = resolvePrintedCode(normalized, codes);
       const singleCode = code !== null || /^(?:[A-Z]+[0-9]+|[0-9]+|[A-Z0-9]+-[A-Z0-9]+)$/u.test(normalized);
       const multipleCodes = text.normalize('NFKC').toUpperCase().trim().split(/\s+/u)
         .filter(token => /^(?:[A-Z]*[0-9]+|[A-Z0-9]+-[A-Z0-9]+)$/u.test(token)).length > 1;

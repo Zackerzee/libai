@@ -690,6 +690,8 @@ const els = {
   downloadButtonTop: document.querySelector("#download-button-top"),
   blankBoardButton: document.querySelector("#blank-board-button"),
   openProjectButton: document.querySelector("#open-project-button"),
+  landingPatternButton: document.querySelector("#landing-pattern-button"),
+  landingPatternInput: document.querySelector("#landing-pattern-input"),
   landingProjectInput: document.querySelector("#landing-project-input"),
   granularityInput: document.querySelector("#granularity-input"),
   granularityOutput: document.querySelector("#granularity-output"),
@@ -997,7 +999,7 @@ function initializeWorkspaceRuntime() {
 function prepareWorkspaceModules() {
   if (!workspaceModulesPromise) {
     workspaceModulesPromise = Promise.all([
-      import("./ui/workspace-bootstrap.js?v=20261202-reference-brush"),
+      import("./ui/workspace-bootstrap.js?v=20261214-pattern-import"),
       ensureGenerationRuntime(),
     ]).catch(error => { workspaceModulesPromise = null; throw error; });
   }
@@ -1034,6 +1036,7 @@ async function applyWorkspaceEntry(entry) {
   const controller = await loadWorkspaceOnce();
   if (entry.reason === "image-upload") return loadFile(entry.payload.file, entry.payload.preparation, null, entry.payload.uploadRevision, entry.payload.overwriteApproved);
   if (entry.reason === "blank-canvas") return controller.createBlankCanvas(entry.payload);
+  if (entry.reason === "pattern-import") return controller.openPatternFile(entry.payload.file);
   if (entry.reason === "open-project") return controller.openProjectFile?.(entry.payload.file);
   throw new Error(`未知工作台入口：${entry.reason}`);
 }
@@ -1285,12 +1288,13 @@ function bindLandingCreationEvents() {
   });
   document.addEventListener("drop", event => {
     if (event.defaultPrevented || isTextTarget(event.target)) return;
+    if (document.querySelector(".ws-pattern-import[open]")) { event.preventDefault(); return; }
     const file = [...(event.dataTransfer?.files || [])].find(isImageFile);
     if (!file) return;
     event.preventDefault(); queueSourceImageImport(file);
   });
   document.addEventListener("paste", event => {
-    if (event.defaultPrevented || isTextTarget(event.target)) return;
+    if (event.defaultPrevented || isTextTarget(event.target) || document.querySelector(".ws-pattern-import[open]")) return;
     const item = [...(event.clipboardData?.items || [])].find(entry => entry.type.startsWith("image/"));
     const file = item?.getAsFile();
     if (!file) return;
@@ -1305,6 +1309,18 @@ function bindLandingCreationEvents() {
   els.createBlankBoardButton?.addEventListener("click", () => {
     const width = parseBlankBoardSize(els.blankBoardWidth.value), height = parseBlankBoardSize(els.blankBoardHeight.value);
     if (width !== null && height !== null) { els.blankBoardModal?.close(); enterWorkspace("blank-canvas", { width, height }); }
+  });
+  // 在用户手势内选图，再延迟加载工作台，避免浏览器拦截异步文件选择。
+  els.landingPatternButton?.addEventListener("click", () => els.landingPatternInput.click());
+  els.landingPatternInput?.addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) enterWorkspace("pattern-import", { file });
+  });
+  els.landingPatternButton?.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const file = [...(event.dataTransfer?.files || [])].find(isImageFile);
+    if (file) enterWorkspace("pattern-import", { file });
   });
   els.openProjectButton?.addEventListener("click", () => { els.landingProjectInput.value = ""; els.landingProjectInput.click(); });
   els.landingProjectInput?.addEventListener("change", (event) => {
@@ -1919,16 +1935,7 @@ async function handleDirectPatternSubmit(event) {
 }
 
 function startOcrImport() {
-  state.importMode = "ocr";
-  state.autoProcessAfterLoad = true;
-  state.restoreAutoSizePending = true;
-  state.backgroundDecision = "";
-  if (els.modeSelect) els.modeSelect.value = "palette";
-  if (els.backgroundModeSelect) els.backgroundModeSelect.value = "keep";
-  syncRangeControls("similarity", 0, 0, 100);
-  setStatus("OCR 预处理");
-  els.fileInput.value = "";
-  els.fileInput.click();
+  workspaceController?.openPatternFile();
 }
 
 function openLinkImportModal() {

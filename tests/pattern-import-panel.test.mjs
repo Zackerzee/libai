@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createPatternImportCommit } from '../services/pattern-import-command.mjs';
 
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const workspace = readFileSync(new URL('../ui/workspace.js', import.meta.url), 'utf8');
 const bootstrap = readFileSync(new URL('../ui/workspace-bootstrap.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -12,30 +14,48 @@ const core = readFileSync(new URL('../vendor/bead-pattern/bead-pattern-core.js',
 
 /* ── 一、接线：入口落在「新建 / 导入」里，且走新实现 ───────────────────── */
 
-test('「导入现成图纸」仍是「新建 / 导入」菜单的一项，文案改成带色号图纸', () => {
-  assert.match(workspace, /id="ws-import-pattern" role="menuitem">导入现成图纸<small>识别带色号的图纸图片<\/small>/);
+test('图纸识别入口位于「新建 / 导入」菜单，附有说明', () => {
+  assert.match(workspace, /id="ws-import-pattern" role="menuitem">图纸识别<small>[^<]+<\/small>/);
   // 菜单本身的关闭纪律不能被破坏（capture 阶段 + 外部 pointerdown）。
   assert.match(workspace, /closest\('\[role="menuitem"\]'\)\) projectMenu\.open = false/);
+});
+
+test('首页选择图纸后将原文件交给图纸识别面板，绕过照片生成', () => {
+  assert.match(html, /id="landing-pattern-button"[^>]*>(?:(?!<\/button>)[\s\S])*?class="start-title">图纸识别</);
+  assert.match(html, /id="landing-pattern-input"[^>]+type="file" accept="image\/\*"/);
+  assert.match(app, /landingPatternButton\?\.addEventListener\("click", \(\) => els\.landingPatternInput\.click\(\)\)/);
+  const change = app.match(/landingPatternInput\?\.addEventListener\("change",([\s\S]*?)\n  \}\);/)?.[1] ?? '';
+  assert.match(change, /if \(file\) enterWorkspace\("pattern-import", \{ file \}\)/);
+  assert.match(app, /if \(entry\.reason === "pattern-import"\) return controller\.openPatternFile\(entry\.payload\.file\)/);
+  assert.match(workspace, /openPatternFile:\s*\(file\) => patternImportPanel\.open\(file\)/);
+  assert.match(panel, /open\(file\) \{[\s\S]*?if \(file\) loadFile\(file\); else fileInput\.click\(\);/);
 });
 
 test('菜单点击走新的图纸识别面板，不再走 legacy 的 #direct-pattern-file-input', () => {
   assert.match(workspace, /let patternImportPanel = null;/);
   assert.match(workspace, /\$\("#ws-import-pattern"\)\.addEventListener\("click", \(\) => patternImportPanel\?\.open\(\)\);/);
   // 落地页「智能工具 → 直接导入图纸」那条旧链路必须原样保留（扫描函数还在）。
-  assert.match(workspace, /scanReadyMadePattern|directPatternFileInput|direct-pattern-file-input/);
+  assert.match(app, /directPatternFileInput\?\.addEventListener\("change", handleDirectPatternFileChange\)/);
 });
 
-test('面板在文件后段构造，注入 bridge / 色卡 / notify / askConfirmation / afterImport', () => {
+const panelSetup = workspace.match(/patternImportPanel = createPatternImportPanel\(\{([\s\S]*?)\n  \}\);/)?.[1] ?? '';
+
+test('识别面板使用工作台色卡、确认回调和受文档身份保护的导入命令', () => {
   assert.match(workspace, /import \{ createPatternImportPanel \} from "\.\/pattern-import-panel\.js\?v=/);
-  assert.match(workspace, /patternImportPanel = createPatternImportPanel\(\{/);
-  assert.match(workspace, /bridge,\s*\n\s*getPaletteColors: \(\) => editorService\.getPaletteColors\(\),/);
-  assert.match(workspace, /notify,\s*\n\s*askConfirmation,\s*\n\s*\/\/ 灌入成功后的工作台收尾/);
+  assert.match(panelSetup, /bridge,\s*getPaletteColors: \(\) => editorService\.getPaletteColors\(\),\s*notify,\s*askConfirmation,/);
+  assert.match(panelSetup, /commitImport:\s*createPatternImportCommit\(\{\s*bridge,\s*editor:\s*editorService/);
+  for (const name of ['getImportIdentity', 'getIdentity']) {
+    const line = panelSetup.split('\n').find(line => line.includes(name + ':')) ?? '';
+    assert.match(line, /bridge\.getWorkbenchDocumentKey\(\),\s*gridRevision,\s*creativePaletteFingerprint/);
+  }
 });
 
-test('灌入后的收尾与「打开工程」同一套口径（清历史 / 清源图与图层 / 适配视口）', () => {
-  assert.match(workspace, /afterImport: \(\) => \{[\s\S]*?editorService\.clearHistory\(\)/);
-  assert.match(workspace, /afterImport: \(\) => \{[\s\S]*?view: \{ mode: "pattern" \}/);
-  assert.match(workspace, /afterImport: \(\) => \{[\s\S]*?syncResizeInputs\(\);\s*\n\s*viewport\.fitToViewport\(\);/);
+test('灌入后保留参考图及撤销历史，标记未保存并适配视口', () => {
+  assert.match(panelSetup, /afterImport:\s*\(\) => \{/);
+  assert.doesNotMatch(panelSetup, /clearHistory\(|reference:|sourceImage:/);
+  assert.match(panelSetup, /status: \{ hasPattern: true, dirty: true/);
+  assert.match(panelSetup, /view: \{ mode: "pattern" \}/);
+  assert.match(panelSetup, /syncResizeInputs\(\);\s*viewport\.fitToViewport\(\);/);
 });
 
 /* ── 二、算法来源：vendor 里的核心库提供了面板用到的全部函数 ─────────── */
@@ -56,12 +76,63 @@ test('识别参数守住交接说明的两条硬要求：ring 采样 + 白平衡
 
 /* ── 三、灌入：色号 → 当前色卡颜色对象 → replaceGridStructure ───────── */
 
-test('确认导入走 bridge.replaceGridStructure，并用当前色卡解析色号', () => {
-  assert.match(panel, /bridge\.replaceGridStructure\(\{ grid, width, height \}\)/);
+test('确认导入经 commitImport 提交色卡与作品身份，并用当前色卡解析色号', () => {
+  assert.match(panel, /commitImport\(\{ grid, width, height, paletteKey: bridge\.getResult\(\)\.paletteKey \}, importIdentity\)/);
   assert.match(panel, /byCode\.set\(String\(color\.code\)\.toUpperCase\(\), color\)/);
   // 认不出的色号必须落成空格并计数，不能静默丢弃。
   assert.match(panel, /unresolved\+\+; return null;/);
   assert.match(panel, /\$\{unresolved\} 格色号不在当前色卡中，已留空/);
+});
+
+test('导入命令拒绝过期作品和伪色号，可撤销并重做，历史快照不受画布修改影响', () => {
+  const color = { code: 'A1', rgb: [255, 225, 160] };
+  const previous = { width: 1, height: 1, grid: [[null]], paletteKey: 'test' };
+  const snapshot = { width: 2, height: 1, grid: [[color, null]], paletteKey: 'test' };
+  let command, applied;
+  const commit = createPatternImportCommit({
+    bridge: {
+      getResult: () => previous,
+      replaceGridStructure(value) { applied = value; return true; },
+    },
+    editor: { executeCommand(value) { command = value; return value.execute(); } },
+    getPalette: () => [color],
+    getIdentity: () => 'active',
+  });
+  assert.throws(() => commit(snapshot, 'old'), /已过期/);
+  assert.throws(() => commit({ ...snapshot, grid: [[{ ...color, rgb: [0, 0, 0] }, null]] }, 'active'), /色卡之外/);
+  assert.equal(command, undefined);
+  assert.equal(commit(snapshot, 'active'), true);
+  assert.equal(command.metadata.type, 'IMPORT_PATTERN');
+  assert.deepEqual(applied.grid, snapshot.grid);
+  applied.grid[0][0].rgb[0] = 0;
+  assert.equal(command.undo(), true);
+  assert.deepEqual(applied.grid, previous.grid);
+  assert.equal(applied.width, 1);
+  assert.equal(command.redo(), true);
+  assert.equal(applied.width, 2);
+  assert.equal(applied.grid[0][0].rgb[0], 255);
+});
+
+test('从首页空画布导入后，撤销允许恢复空状态并继续重做', () => {
+  const color = { code: 'A1', rgb: [255, 225, 160] };
+  let current = { width: 0, height: 0, grid: [] };
+  let command;
+  const commit = createPatternImportCommit({
+    bridge: {
+      getResult: () => ({ ...current, paletteKey: 'test' }),
+      replaceGridStructure(value) { current = value; return true; },
+    },
+    editor: { executeCommand(value) { command = value; return value.execute(); } },
+    getPalette: () => [color],
+    getIdentity: () => 'home',
+  });
+  assert.equal(commit({ width: 1, height: 1, grid: [[color]], paletteKey: 'test' }, 'home'), true);
+  assert.equal(command.undo(), true);
+  assert.equal(current.allowEmpty, true);
+  assert.deepEqual(current.grid, []);
+  assert.equal(command.redo(), true);
+  assert.deepEqual(current.grid, [[color]]);
+  assert.equal(current.allowEmpty, undefined);
 });
 
 test('替换前会确认覆盖（当前作品有手动编辑时）', () => {
@@ -104,16 +175,21 @@ test('导入提示如实区分手动框选与自动裁剪', () => {
   assert.match(panel, /else if \(state\.crop\) note\.push\("已自动裁剪边框与图例"\);/);
 });
 
-/* ── 四、缓存戳：改到的文件必须同跳版本号 ───────────────────────────── */
+/* ── 四、缓存戳：脚本版本化、共享服务版本一致、样式包可加载 ───────── */
 
-test('workspace.js 与 workspace.css 的缓存戳同步到本轮', () => {
-  assert.match(bootstrap, /\.\/workspace\.js\?v=20261016-crop-ux-align-1/);
-  assert.match(html, /\.\/styles\/workspace\.css\?v=20261016-crop-ref-trim-1/);
-  assert.match(workspace, /pattern-import-panel\.js\?v=20261016-crop-ux-align-1/);
-  // 参考图布局服务这一轮也改了，两个引用方都得带上戳（否则线上吃旧缓存）。
-  assert.match(workspace, /reference-layer-service\.js\?v=20261016-crop-ux-align-1/);
-  assert.match(renderer, /reference-layer-service\.js\?v=20261016-crop-ux-align-1/);
-  assert.match(workspace, /canvas-renderer\.js\?v=20261016-crop-ux-align-1/);
+test('工作台、识别面板和渲染器带版本，参考图服务共享同一版本', () => {
+  assert.match(html, /src="\.\/app\.js\?v=[\w.-]+"/);
+  assert.match(app, /\.\/ui\/workspace-bootstrap\.js\?v=[\w.-]+/);
+  assert.match(bootstrap, /\.\/workspace\.js\?v=[\w.-]+/);
+  assert.match(workspace, /pattern-import-panel\.js\?v=[\w.-]+/);
+  assert.match(workspace, /canvas-renderer\.js\?v=[\w.-]+/);
+  const serviceVersion = /reference-layer-service\.js\?v=([\w.-]+)/;
+  const version = workspace.match(serviceVersion)?.[1];
+  assert.ok(version);
+  assert.equal(renderer.match(serviceVersion)?.[1], version);
+  const bundle = html.match(/href="(\.\/styles\/site-[a-f0-9]+\.css)"/)?.[1];
+  assert.ok(bundle);
+  assert.match(readFileSync(new URL('../' + bundle, import.meta.url), 'utf8'), /\.ws-pattern-import/);
 });
 
 /* ── 五、样式：走设计令牌，不新造颜色 ───────────────────────────────── */

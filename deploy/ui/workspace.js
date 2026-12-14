@@ -83,7 +83,7 @@ import { InventoryPanel } from "./inventory-panel.js?v=20260917-inventory";
 import { UsageDialog } from "./usage-dialog.js?v=20260917-inventory";
 // 「导入带色号的图纸」：从图纸图片识别色号网格（含边框/图例/色号统计的自动裁剪）。
 // 算法在 vendor/bead-pattern/bead-pattern-core.js，界面按本项目令牌自绘（见模块头注释）。
-import { createPatternImportPanel } from "./pattern-import-panel.js?v=20261016-crop-ux-align-1";
+import { createPatternImportPanel } from "./pattern-import-panel.js?v=20261214-pattern-import";
 import { resolveScreenRenderPolicy } from "../smart-preprocessing/render-policy.mjs?v=20260928-v3";
 import { paletteIdOf } from "../services/palette-identity.js";
 // Stage B1：系列的唯一真源（不再用 code.match(/^[A-Z]+/) 现猜系列）。
@@ -188,7 +188,7 @@ export function mountWorkspace(bridge) {
     <div class="ws-project-identity"><input class="ws-name" id="ws-project-name" aria-label="作品名称" value="未命名作品" maxlength="40" title="点击编辑作品名称"><span id="ws-project-meta">尚未创建图纸</span><span class="ws-status" id="ws-status">未开始</span></div>
     <span class="ws-topbar-spacer"></span>
     <div class="ws-history-actions" aria-label="编辑历史"><button type="button" id="ws-undo" aria-label="撤销" title="撤销，Ctrl/Cmd+Z" disabled>${workspaceIcon('undo')}</button><button type="button" id="ws-redo" aria-label="重做" title="重做，Ctrl/Cmd+Shift+Z" disabled>${workspaceIcon('redo')}</button></div>
-    <details class="ws-project-menu"><summary class="ws-button" aria-label="新建或导入项目">新建 / 导入</summary><div class="ws-project-popover" role="menu"><button type="button" id="ws-new-blank" role="menuitem">新建空白图纸<small>从空白画布开始</small></button><button type="button" id="ws-import-again" role="menuitem">导入图片<small>生成新的拼豆图纸</small></button><button type="button" id="ws-import-pattern" role="menuitem">导入现成图纸<small>识别带色号的图纸图片</small></button><button type="button" id="ws-project-import" role="menuitem">打开工程<small>LIBMS / Pixler</small></button></div></details>
+    <details class="ws-project-menu"><summary class="ws-button" aria-label="新建或导入项目">新建 / 导入</summary><div class="ws-project-popover" role="menu"><button type="button" id="ws-new-blank" role="menuitem">新建空白图纸<small>从空白画布开始</small></button><button type="button" id="ws-import-again" role="menuitem">导入图片<small>生成新的拼豆图纸</small></button><button type="button" id="ws-import-pattern" role="menuitem">图纸识别<small>从现成图纸还原可编辑网格</small></button><button type="button" id="ws-project-import" role="menuitem">打开工程<small>LIBMS / Pixler</small></button></div></details>
     <input type="file" id="ws-project-file" accept="application/json,.json,.pixler" multiple hidden>
     <button type="button" class="ws-button" id="ws-save-project">保存工程</button>
     <button type="button" class="ws-button ws-button-primary" id="ws-export" disabled>导出</button>
@@ -601,7 +601,7 @@ export function mountWorkspace(bridge) {
 
   const drawer = document.createElement("aside"); drawer.className = "ws-export-drawer"; drawer.id = "ws-export-drawer";
   drawer.setAttribute("aria-label", "导出作品");
-  drawer.innerHTML = `<div class="ws-drawer-head"><strong>导出</strong><button type="button" id="ws-export-close" aria-label="关闭导出" onclick="this.closest('#ws-export-drawer')?.classList.remove('open')">×</button></div>
+  drawer.innerHTML = `<div class="ws-drawer-head"><strong>导出</strong><button type="button" id="ws-export-close" aria-label="关闭导出">×</button></div>
     <label class="ws-field">作品名称<input id="ws-export-title" maxlength="60" placeholder="未命名作品"></label>
     <div class="ws-export-options"><strong>图纸</strong><label>PNG清晰度<select id="ws-export-quality"><option value="standard">标准，24px/格</option><option value="hd" selected>高清，48px/格</option><option value="ultra">超高清，64px/格</option></select></label><label><input type="checkbox" id="ws-export-grid" checked>网格</label><label><input type="checkbox" id="ws-export-codes" checked>色号</label><label><input type="checkbox" id="ws-export-coords" checked>坐标</label><small id="ws-export-pixels"></small></div>
     <button type="button" class="ws-export-choice" data-export-v2="png"><strong>PNG 图纸</strong><small>按目标分辨率直接绘制，色号不经过低清放大</small></button>
@@ -5947,6 +5947,7 @@ const features=[['生成尺寸','generation','ws-size-controls'],['画面调整 
     disposeSections:()=>{underlayPanel.destroy();sourcePickCandidates.destroy();originalPickRequest++;referencePickRequest++;dashedFrames.destroy();sliderControls.destroy();sectionDisclosures.forEach(disclosure=>disclosure.destroy());compactInspectorLayout.destroy();generationShortcuts.destroy();sourcePreprocessToolbar.destroy();fixedRamp.destroy();},
     disposeComparison:()=>{localAIBackground.dispose();gridRestoreController?.abort();multipleDetectionController?.abort();backgroundOptimization.dispose();unsubscribeSplitComparison();splitComparison.destroy();},
     createBlankCanvas: createBlankCanvasDocument,
+    openPatternFile: (file) => patternImportPanel.open(file),
     openProjectFile: async (file) => {
       if (!file) return false;
       try {

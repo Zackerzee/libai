@@ -112,6 +112,7 @@
                 <label
                   class="start-card upload-zone"
                   id="upload-zone"
+                  style="grid-column:auto"
                   for="file-input"
                   role="button"
                   tabindex="0"
@@ -123,18 +124,25 @@
                   <span class="start-link">开始上传 <span aria-hidden="true">→</span></span>
                 </label>
 
-                <button class="start-card blank-start-card" id="blank-board-button" type="button">
+                <button class="start-card" id="landing-pattern-button" type="button">
                   <span class="start-card-number" aria-hidden="true">02</span>
+                  <span class="start-title">图纸识别</span>
+                  <span class="start-meta">把图纸截图还原成可编辑的格子</span>
+                  <span class="start-link">选择图纸 <span aria-hidden="true">→</span></span>
+                </button>
+                <button class="start-card blank-start-card" id="blank-board-button" type="button">
+                  <span class="start-card-number" aria-hidden="true">03</span>
                   <span class="start-title">＋ 新建空白图纸</span>
                   <span class="start-meta">从零开始设计作品</span>
                   <span class="start-link">新建图纸 <span aria-hidden="true">→</span></span>
                 </button>
                 <button class="start-card" id="open-project-button" type="button">
-                  <span class="start-card-number" aria-hidden="true">03</span>
+                  <span class="start-card-number" aria-hidden="true">04</span>
                   <span class="start-title">打开工程</span>
                   <span class="start-meta">继续 LIBMS / Pixler 项目</span>
                   <span class="start-link">打开工程 <span aria-hidden="true">→</span></span>
                 </button>
+                <input id="landing-pattern-input" class="file-input-hidden" type="file" accept="image/*" />
                 <input id="landing-project-input" class="file-input-hidden" type="file" accept="application/json,.json,.pixler" />
                 </div>
                 <figure class="quick-start-motion" aria-labelledby="quick-start-motion-caption">
@@ -462,7 +470,7 @@
                 <button class="smart-tool-card" id="smart-ocr-button" type="button" hidden>
                   <span class="tool-icon pixel-icon pixel-icon-scan" aria-hidden="true"></span>
                   <strong>OCR 识别图纸</strong>
-                  <small>清晰色号图纸识别，待接入 OCR</small>
+                  <small>识别网格，核对色号后导入</small>
                 </button>
                 <button class="smart-tool-card" id="smart-link-button" type="button">
                   <span class="tool-icon pixel-icon pixel-icon-link" aria-hidden="true"></span>
@@ -1019,7 +1027,7 @@
     <script src="./state/store.js?v=20261111-large-grid-1" defer></script>
     <script src="./services/mard-kit-data.js?v=20261008-selection-popover-r24" defer></script>
     <script src="./services/automatic-palette-policy.js?v=20261014-transparent-1" defer></script>
-    <script src="./app.js?v=20261206-phase1" defer></script>
+    <script src="./app.js?v=20261214-pattern-import" defer></script>
     <script type="module" src="./ui/quick-start-motion.js?v=20261007-flower-r1"></script>
   </body>
 </html>
