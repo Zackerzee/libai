@@ -1,3 +1,4 @@
+import { nightThemes, paintNight } from '../services/poster-night.mjs';
 import { raw } from './workspace-icons.mjs';
 import { mirroredPreviewGrid } from './export-mirror-preview.mjs?v=20261111-large-grid-1';
 import { renderPngPatternCanvas } from '../services/png-pattern-export-renderer.js?v=20261111-large-grid-1';
@@ -134,6 +135,34 @@ export function attachCompactExportPanel({ drawer, getGrid, getTitle, getPalette
   for (const node of [...pickerLabel.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
   customSwatch.addEventListener('click', () => { background.value = 'solid'; background.dispatchEvent(new Event('change', { bubbles: true })); });
   background.closest('label').after(backgroundRow);
+  const nightRow = document.createElement('div');
+  nightRow.style.gridColumn = '1 / -1';
+  nightRow.innerHTML = '<div style="font-size:12px;margin-bottom:6px">暗夜弥散</div><div class="ws-export-quick-options" role="group" aria-label="暗夜弥散"></div>';
+  const swatches = nightRow.lastElementChild;
+  Object.assign(swatches.style, {display:'grid', gridTemplateColumns:'repeat(5,minmax(0,1fr))'});
+  for (const theme of nightThemes) {
+    background.add(new Option(theme.label, theme.id));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.backgroundValue = theme.id;
+    Object.assign(button.style,{padding:'3px',minWidth:'0',flexDirection:'column',gap:'2px',position:'relative'});
+    const tile = document.createElement('canvas');
+    tile.width = 144; tile.height = 84;
+    tile.setAttribute('aria-hidden','true');
+    Object.assign(tile.style,{display:'block',width:'100%',height:'28px',marginBottom:'3px',borderRadius:'2px'});
+    paintNight(tile.getContext('2d'),tile,theme);
+    const mark = document.createElement('span');
+    mark.textContent = '✓';
+    mark.setAttribute('aria-hidden','true');
+    Object.assign(mark.style,{position:'absolute',right:'5px',top:'5px',background:'#fff',color:'#111',borderRadius:'50%',width:'16px',lineHeight:'16px'});
+    button.append(tile,theme.label,mark);
+    button.addEventListener('click',()=>{
+      background.value = theme.id;
+      background.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    swatches.append(button);
+  }
+  backgroundRow.after(nightRow);
   const solidControls = find('ws-poster-solid-controls'); solidControls.hidden = false;
   backgroundRow.append(solidControls); solidControls.classList.add('ws-export-background-custom');
   find('ws-poster-solid-color').setAttribute('aria-label', '自定义背景颜色');
@@ -170,7 +199,11 @@ export function attachCompactExportPanel({ drawer, getGrid, getTitle, getPalette
     mirrorToggle.setAttribute('aria-pressed', String(mirror.value === 'horizontal'));
     syncChoices.forEach(sync => sync());
     solidControls.hidden = false;
-    for (const button of backgrounds.children) button.setAttribute('aria-pressed', String(button.dataset.backgroundValue === background.value));
+    for (const button of [...backgrounds.children, ...swatches.children]) {
+      const selected = button.dataset.backgroundValue === background.value;
+      button.setAttribute('aria-pressed', String(selected));
+      if (button.parentElement === swatches) button.lastElementChild.hidden = !selected;
+    }
     pickerLabel.classList.toggle('is-active', background.value === 'solid');
     if (!drawer.classList.contains('open')) { grid = null; gridRevision = null; previewKey = null; return; }
     if (isPoster) {
